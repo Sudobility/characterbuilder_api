@@ -1,8 +1,13 @@
 import { and, desc, eq, lt } from 'drizzle-orm';
 import {
   applyFemaleFacialHairRule,
+  composeAnimalPrompt,
   composePrompt,
   generationParamsSchema,
+  isAnimalKind,
+  type AnimalDemographics,
+  type CharacterKind,
+  type CharacterSpec,
   type ComposeRequest,
   type Generation,
   type GeneratedImage,
@@ -11,6 +16,7 @@ import {
   type DescribeResponse,
   type AnalyzeRequest,
   type AnalyzeResponse,
+  type Demographics,
   type FaceSpec,
   type SheetRequest,
 } from '@sudobility/characterbuilder_types';
@@ -21,7 +27,12 @@ import { getStorage, imageUrl } from './storage';
 import { getCharacter } from './characters';
 import { enqueueGeneration, enqueueSheet } from './jobs';
 import { creditCost, releaseCredits, reserveCredits } from './credits';
-import { describeToSpecRemote, analyzeImageRemote } from './shapeshyft';
+import {
+  describeToSpecRemote,
+  analyzeImageRemote,
+  describeAnimalToSpecRemote,
+  analyzeAnimalImageRemote,
+} from './shapeshyft';
 
 /**
  * Run a flat-cost AI action: reserve its credits atomically (402 if short),
@@ -50,25 +61,36 @@ async function withCreditCharge<T>(
   }
 }
 
-/** Resolve the FaceSpec from either a saved character or the inline spec. */
+/** Resolve the spec + kind from either a saved character or the inline request. */
 async function resolveSpec(
   entityId: string,
-  req: { characterId?: string; spec?: FaceSpec }
-): Promise<{ spec: FaceSpec; characterId: string | null }> {
+  req: { characterId?: string; spec?: CharacterSpec; kind?: string }
+): Promise<{ spec: CharacterSpec; characterId: string | null; kind: string }> {
   if (req.characterId) {
     const character = await getCharacter(entityId, req.characterId);
-    return { spec: character.spec, characterId: character.id };
+    return {
+      spec: character.spec,
+      characterId: character.id,
+      kind: character.kind,
+    };
   }
-  return { spec: req.spec ?? {}, characterId: null };
+  return { spec: req.spec ?? {}, characterId: null, kind: req.kind ?? 'human' };
 }
 
 export async function compose(
   entityId: string,
   req: ComposeRequest
 ): Promise<string> {
-  const { spec } = await resolveSpec(entityId, req);
+  const { spec, kind } = await resolveSpec(entityId, req);
   const params = generationParamsSchema.partial().parse(req.params ?? {});
-  return composePrompt(spec, params);
+  const k = kind as CharacterKind;
+  if (isAnimalKind(k)) {
+    return composeAnimalPrompt(k, spec as Record<string, unknown>, {
+      pose: params.shot,
+      expression: params.expression,
+    });
+  }
+  return composePrompt(spec as FaceSpec, params);
 }
 
 /**
@@ -80,8 +102,19 @@ export async function describe(
   entityId: string,
   req: DescribeRequest
 ): Promise<DescribeResponse> {
+  const kind = (req.kind ?? 'human') as CharacterKind;
+  if (isAnimalKind(kind)) {
+    const spec = await withCreditCharge(entityId, 'describe', () =>
+      describeAnimalToSpecRemote(
+        kind,
+        req.description,
+        req.demographics as AnimalDemographics | undefined
+      )
+    );
+    return { spec: spec as CharacterSpec };
+  }
   const spec = await withCreditCharge(entityId, 'describe', () =>
-    describeToSpecRemote(req.description, req.demographics)
+    describeToSpecRemote(req.description, req.demographics as Demographics)
   );
   // Keep the inferred spec consistent with the caster: a female never carries
   // facial hair (the describe LLM can misfire on an ambiguous description).
@@ -97,8 +130,19 @@ export async function analyze(
   entityId: string,
   req: AnalyzeRequest
 ): Promise<AnalyzeResponse> {
+  const kind = (req.kind ?? 'human') as CharacterKind;
+  if (isAnimalKind(kind)) {
+    const spec = await withCreditCharge(entityId, 'analyze', () =>
+      analyzeAnimalImageRemote(
+        kind,
+        req.image,
+        req.demographics as AnimalDemographics | undefined
+      )
+    );
+    return { spec: spec as CharacterSpec };
+  }
   const spec = await withCreditCharge(entityId, 'analyze', () =>
-    analyzeImageRemote(req.image, req.demographics)
+    analyzeImageRemote(req.image, req.demographics as Demographics)
   );
   return { spec: applyFemaleFacialHairRule(spec) };
 }
@@ -110,6 +154,7 @@ export function toGeneratedImage(
     id: row.id,
     mimeType: row.mimeType,
     url: imageUrl(row.id),
+    kind: row.characterKind ?? 'human',
     width: row.width,
     height: row.height,
     spec: row.spec ?? undefined,
@@ -242,6 +287,7 @@ export async function loadGeneration(
   return {
     id: gen.id,
     characterId: gen.characterId,
+    characterKind: gen.characterKind ?? 'human',
     prompt: gen.prompt ?? '',
     params: gen.params,
     status: gen.status as Generation['status'],

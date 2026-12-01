@@ -5,12 +5,17 @@
  * screenwriter_api's `services/ai/transport.ts` + `image-output.ts`.
  */
 import {
+  ANIMAL_STYLE_KEYS,
   BODY_VIEWS,
   FACE_FEATURE_VALUES,
   HEAD_DIRECTIONS,
+  animalFeatureValues,
   faceDistributionsSchema,
+  sanitizeAnimalSpec,
   sanitizeFaceSpec,
   visualStyleById,
+  type AnimalDemographics,
+  type AnimalSpecies,
   type BodySpec,
   type Demographics,
   type FaceDistributions,
@@ -108,6 +113,36 @@ function attractiveEndpointName(): string {
   return getEnv('SHAPESHYFT_ATTRACTIVE_ENDPOINT', 'character-attractive')!;
 }
 
+/* ───────────────────────────── Animal endpoints ───────────────────────────── */
+
+export function animalImageEndpointName(): string {
+  return getEnv('SHAPESHYFT_ANIMAL_IMAGE_ENDPOINT', 'animal-image')!;
+}
+function animalPromptEndpointName(): string {
+  return getEnv('SHAPESHYFT_ANIMAL_PROMPT_ENDPOINT', 'animal-prompt')!;
+}
+function animalDescribeEndpointName(): string {
+  return getEnv('SHAPESHYFT_ANIMAL_DESCRIBE_ENDPOINT', 'animal-describe')!;
+}
+function animalAnalyzeEndpointName(): string {
+  return getEnv('SHAPESHYFT_ANIMAL_ANALYZE_ENDPOINT', 'animal-analyze')!;
+}
+
+/** The ShapeShyft endpoint for an animal sheet stage (env-overridable). */
+export function animalSheetEndpointName(kind: SheetKind): string {
+  switch (kind) {
+    case 'head-sheet':
+      return getEnv('SHAPESHYFT_ANIMAL_HEAD_SHEET_ENDPOINT', 'animal-head-sheet')!;
+    case 'body-sheet':
+      return getEnv('SHAPESHYFT_ANIMAL_BODY_SHEET_ENDPOINT', 'animal-body-sheet')!;
+    case 'clothed-sheet':
+      return getEnv(
+        'SHAPESHYFT_ANIMAL_CLOTHED_SHEET_ENDPOINT',
+        'animal-clothed-sheet'
+      )!;
+  }
+}
+
 /** The ShapeShyft endpoint for a given sheet stage (env-overridable per stage). */
 export function sheetEndpointName(kind: SheetKind): string {
   switch (kind) {
@@ -132,7 +167,8 @@ function timeoutMs(): number {
 export async function generateImage(
   prompt: string,
   referenceImage?: string,
-  extraReferenceImages?: string[]
+  extraReferenceImages?: string[],
+  endpoint?: string
 ): Promise<GeneratedBytes> {
   const base = getEnv('SHAPESHYFT_ENDPOINT_URL');
   const key = getEnv('SHAPESHYFT_API_KEY');
@@ -141,7 +177,7 @@ export async function generateImage(
       'Image generation is not configured (SHAPESHYFT_ENDPOINT_URL / SHAPESHYFT_API_KEY unset)'
     );
   }
-  const name = endpointName();
+  const name = endpoint ?? endpointName();
   const url = `${base.replace(/\/+$/, '')}/${name}`;
   const controller = new AbortController();
   let timedOut = false;
@@ -514,6 +550,129 @@ export async function attractiveDistributionsRemote(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/* ──────────────────────── Animal structured + image calls ─────────────────── */
+
+const ANIMAL_CONDITIONAL_KEYS = new Set<string>(ANIMAL_STYLE_KEYS);
+
+/**
+ * Completeness gate for an animal spec (the animal analog of
+ * {@link assertCompleteSpec}): every identity feature of the species must be set
+ * before the spec reaches ShapeShyft. Staging keys (pose/expression/accessory)
+ * are exempt — generation params drive them.
+ */
+export function assertCompleteAnimalSpec(
+  species: AnimalSpecies,
+  spec: Record<string, unknown>
+): void {
+  const required = Object.keys(animalFeatureValues(species)).filter(
+    (k) => !ANIMAL_CONDITIONAL_KEYS.has(k)
+  );
+  const missing = required.filter((k) => spec[k] == null);
+  if (missing.length > 0) {
+    throw new HttpError(
+      502,
+      `Incomplete ${species} spec sent to ShapeShyft — missing ${missing.length} trait(s): ${missing.slice(0, 8).join(', ')}${missing.length > 8 ? '…' : ''}`
+    );
+  }
+}
+
+/** Low-level structured POST: returns `body.data.output ?? body.output` (unknown). */
+async function postStructured(name: string, payload: unknown): Promise<unknown> {
+  const base = getEnv('SHAPESHYFT_ENDPOINT_URL');
+  const key = getEnv('SHAPESHYFT_API_KEY');
+  if (!base || !key || !shapeShyftConfigured()) {
+    throw new HttpError(503, `ShapeShyft endpoint ${name} is not configured`);
+  }
+  const url = `${base.replace(/\/+$/, '')}/${name}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs());
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+    const body = (await response.json()) as ShapeShyftBody;
+    if (!response.ok || body.success === false) {
+      throw new HttpError(
+        502,
+        `ShapeShyft ${name} failed: ${body.error ?? `HTTP ${response.status}`}`
+      );
+    }
+    return body.data?.output ?? body.output;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Animal stage-1 prompt writer (runner falls back to local composeAnimalPrompt). */
+export async function composeAnimalRemote(
+  species: AnimalSpecies,
+  spec: Record<string, unknown>,
+  params?: { shot?: string; expression?: string; artStyle?: string }
+): Promise<string> {
+  assertCompleteAnimalSpec(species, spec);
+  const output = (await postStructured(animalPromptEndpointName(), {
+    species,
+    traits: spec,
+    shot: params?.shot,
+    expression: params?.expression,
+    artStyle: visualStyleById(params?.artStyle ?? 'naturalistic'),
+  })) as { prompt?: unknown } | undefined;
+  const prompt = output?.prompt;
+  if (typeof prompt !== 'string' || prompt.trim().length === 0)
+    throw new HttpError(502, `${animalPromptEndpointName()} returned no prompt`);
+  return prompt;
+}
+
+/** Free-text → partial animal spec via the `animal-describe` endpoint. */
+export async function describeAnimalToSpecRemote(
+  species: AnimalSpecies,
+  description: string,
+  demo?: AnimalDemographics
+): Promise<Record<string, unknown>> {
+  const output = (await postStructured(animalDescribeEndpointName(), {
+    species,
+    description,
+    demographics: demo,
+    vocabulary: animalFeatureValues(species),
+  })) as { spec?: unknown } | undefined;
+  return sanitizeAnimalSpec(species, output?.spec ?? {});
+}
+
+/** Photo → partial animal spec via the `animal-analyze` (vision) endpoint. */
+export async function analyzeAnimalImageRemote(
+  species: AnimalSpecies,
+  image: string,
+  demo?: AnimalDemographics
+): Promise<Record<string, unknown>> {
+  const output = (await postStructured(animalAnalyzeEndpointName(), {
+    species,
+    image,
+    demographics: demo,
+    vocabulary: animalFeatureValues(species),
+  })) as { spec?: unknown } | undefined;
+  return sanitizeAnimalSpec(species, output?.spec ?? {});
+}
+
+/** Render an animal image (reuses the validated image transport, animal endpoint). */
+export async function generateAnimalImage(
+  prompt: string,
+  referenceImage?: string,
+  extraReferenceImages?: string[]
+): Promise<GeneratedBytes> {
+  return generateImage(
+    prompt,
+    referenceImage,
+    extraReferenceImages,
+    animalImageEndpointName()
+  );
 }
 
 /**

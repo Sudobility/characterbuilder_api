@@ -21,15 +21,22 @@ import { and, asc, eq } from 'drizzle-orm';
 import {
   SHEET_EXPECTED_COUNT,
   SHEET_ROLES,
+  castAnimalSpec,
   castFaceSpec,
+  composeAnimalPrompt,
   resolveDemographics,
   composePrompt,
   composeLipClause,
   composeEyeOpeningClause,
   generationParamsSchema,
   hashSeed,
+  isAnimalKind,
   makeId,
+  type AnimalDemographics,
+  type AnimalSpecies,
   type BodySpec,
+  type CharacterKind,
+  type CharacterSpec,
   type Demographics,
   type FaceSpec,
   type GenerateRequest,
@@ -45,7 +52,10 @@ import { releaseCredits, reserveCredits } from './credits';
 import { personalEntityId } from './entities';
 import { getStorage } from './storage';
 import {
+  animalImageEndpointName,
+  assertCompleteAnimalSpec,
   assertCompleteSpec,
+  composeAnimalRemote,
   composeRemote,
   composeSheetPrompt,
   generateImage,
@@ -75,7 +85,8 @@ const pendingSheetJobs = new Map<string, SheetJobData>();
 export type RenderFn = (
   prompt: string,
   referenceImage?: string,
-  extraReferenceImages?: string[]
+  extraReferenceImages?: string[],
+  endpoint?: string
 ) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 let renderImage: RenderFn = generateImage;
 export function setRenderImage(fn: RenderFn): void {
@@ -97,19 +108,25 @@ const imageKey = (userId: string, generationId: string, imageId: string) =>
  */
 async function resolveBaseSpec(
   entityId: string,
-  req: { characterId?: string; spec?: FaceSpec }
-): Promise<{ spec: FaceSpec; characterId: string | null }> {
+  req: { characterId?: string; spec?: CharacterSpec; kind?: string }
+): Promise<{ spec: CharacterSpec; characterId: string | null; kind: string }> {
+  // A saved character's own kind is authoritative; an inline request uses its kind.
   if (req.spec) {
-    const characterId = req.characterId
-      ? (await getCharacter(entityId, req.characterId)).id
-      : null;
-    return { spec: req.spec, characterId };
+    if (req.characterId) {
+      const character = await getCharacter(entityId, req.characterId);
+      return { spec: req.spec, characterId: character.id, kind: character.kind };
+    }
+    return { spec: req.spec, characterId: null, kind: req.kind ?? 'human' };
   }
   if (req.characterId) {
     const character = await getCharacter(entityId, req.characterId);
-    return { spec: character.spec, characterId: character.id };
+    return {
+      spec: character.spec,
+      characterId: character.id,
+      kind: character.kind,
+    };
   }
-  return { spec: {}, characterId: null };
+  return { spec: {}, characterId: null, kind: req.kind ?? 'human' };
 }
 
 /**
@@ -125,7 +142,7 @@ export async function enqueueGeneration(
   const cost = params.count;
 
   const id = makeId('generation', crypto.randomUUID().replace(/-/g, ''));
-  const { spec, characterId } = await resolveBaseSpec(entityId, req);
+  const { spec, characterId, kind } = await resolveBaseSpec(entityId, req);
 
   // Reserve the full cost atomically against the entity (402 if short).
   const reserved = await reserveCredits(entityId, cost, `gen:${id}`);
@@ -147,6 +164,7 @@ export async function enqueueGeneration(
         userId,
         entityId,
         characterId,
+        characterKind: kind as CharacterKind,
         spec,
         demographics: req.demographics ?? null,
         prompt: null,
@@ -312,15 +330,22 @@ export async function runJob(id: string): Promise<void> {
   const entityId = job.entityId ?? (await personalEntityId(userId));
   const params = generationParamsSchema.parse(job.params);
   const cost = params.count;
-  const baseSpec = (job.spec ?? {}) as FaceSpec;
-  // Demographic fields (sex, ancestry, age, build) are often set in the SPEC, not
-  // the demographics object. Resolve the effective demographics the same way the
-  // caster does, so the distribution + attractiveness tables actually get the sex
-  // dimorphism / ancestry skew (otherwise a female would be cast sex-neutral).
-  const demographics = resolveDemographics(
-    (job.spec ?? {}) as FaceSpec,
-    (job.demographics ?? {}) as Demographics
-  );
+  // What kind of character this job generates: human (FaceSpec) or an animal
+  // species. Drives which caster / compose / image endpoint the loop below uses.
+  const characterKind = (job.characterKind ?? 'human') as CharacterKind;
+  const animal = isAnimalKind(characterKind);
+  const baseSpec = (job.spec ?? {}) as CharacterSpec;
+  // Human: demographic fields (sex, ancestry, age, build) are often set in the
+  // SPEC, not the demographics object; resolve the effective demographics the same
+  // way the caster does so the sex/ancestry skew is applied. Animal casting steers
+  // off its own breed demographics instead.
+  const demographics = animal
+    ? ({} as Demographics)
+    : resolveDemographics(
+        baseSpec as FaceSpec,
+        (job.demographics ?? {}) as Demographics
+      );
+  const animalDemo = (job.demographics ?? {}) as AnimalDemographics;
   const referenceImage = pendingReferenceImages.get(id);
   pendingReferenceImages.delete(id);
   const extraReferenceImages = pendingExtraReferenceImages.get(id);
@@ -338,39 +363,75 @@ export async function runJob(id: string): Promise<void> {
 
   for (let i = 0; i < cost; i++) {
     try {
-      // Ephemeral: re-cast the unset traits for every image → a new coherent person
-      // each time. The caster resolves the ancestry TAXONOMY itself with a fresh
-      // seed per image, so a STEM ("Asian", "European") descends to a different
-      // concrete sub-population each render, a leaf is honored, and a mixed-ancestry
-      // person inherits each trait from a randomly-chosen parent. Both the population
-      // and the "Look" (attractiveness) distributions come from that node's
-      // first-party data — deterministic, no network call.
-      const { spec } = castFaceSpec(baseSpec, demographics, {
-        conformity: params.conformity,
-        lookBatch: { index: i, seed: hashSeed(id) },
-        ...(params.seed === undefined ? {} : { seed: hashSeed(`${params.seed}:${i}`) }),
-      });
-      // Enforce completeness BEFORE either compose path, so an incomplete spec
-      // (a caster bug) fails the image loudly rather than being quietly rendered
-      // by the local fallback — "all traits required" is non-bypassable.
-      assertCompleteSpec(spec);
-      // Two-stage: an LLM writes the prose prompt from the complete spec; fall
-      // back to the local deterministic composer if that endpoint is down.
+      // Ephemeral: re-cast the unset traits for every image → a new coherent
+      // individual each time (fresh seed per image). Human casting descends the
+      // ancestry taxonomy; animal casting draws from breed-weighted odds. Both are
+      // first-party data, deterministic, no network call.
+      let spec: CharacterSpec;
       let prompt: string;
-      try {
-        prompt = `${await composeRemote(spec, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(spec)} ${composeLipClause(spec)}`.trim();
-      } catch (err) {
-        log('warn', '[job] remote compose failed; using local composePrompt', {
-          id,
-          error: err instanceof Error ? err.message : String(err),
+      if (animal) {
+        const species = characterKind as AnimalSpecies;
+        const cast = castAnimalSpec(
+          species,
+          baseSpec as Record<string, unknown>,
+          animalDemo,
+          params.seed === undefined
+            ? {}
+            : { seed: hashSeed(`${params.seed}:${i}`) }
+        );
+        spec = cast.spec as CharacterSpec;
+        // Non-bypassable completeness gate before either compose path.
+        assertCompleteAnimalSpec(species, cast.spec);
+        try {
+          prompt = await composeAnimalRemote(species, cast.spec, {
+            shot: params.shot,
+            expression: params.expression,
+            artStyle: params.artStyle,
+          });
+        } catch (err) {
+          log('warn', '[job] remote animal compose failed; using local composeAnimalPrompt', {
+            id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          prompt = composeAnimalPrompt(species, cast.spec, {
+            pose: params.shot,
+            expression: params.expression,
+          });
+        }
+      } else {
+        const cast = castFaceSpec(baseSpec as FaceSpec, demographics, {
+          conformity: params.conformity,
+          lookBatch: { index: i, seed: hashSeed(id) },
+          ...(params.seed === undefined
+            ? {}
+            : { seed: hashSeed(`${params.seed}:${i}`) }),
         });
-        prompt = composePrompt(spec, params);
+        spec = cast.spec;
+        // Enforce completeness BEFORE either compose path, so an incomplete spec
+        // fails the image loudly rather than being quietly free-chosen.
+        assertCompleteSpec(cast.spec);
+        // Two-stage: an LLM writes the prose prompt from the complete spec; fall
+        // back to the local deterministic composer if that endpoint is down.
+        try {
+          prompt = `${await composeRemote(cast.spec, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(cast.spec)} ${composeLipClause(cast.spec)}`.trim();
+        } catch (err) {
+          log('warn', '[job] remote compose failed; using local composePrompt', {
+            id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          prompt = composePrompt(cast.spec, params);
+        }
       }
       // Fold in the user's own wording (both compose paths) so the image model
       // works from the raw prompt in addition to the structured/cast traits.
       if (userPrompt) prompt = `${prompt} ${userPrompt}`.trim();
       if (!firstPrompt) firstPrompt = prompt;
-      const r = await renderImage(prompt, referenceImage, extraReferenceImages);
+      const r = await renderImage(
+        prompt,
+        referenceImage,
+        extraReferenceImages,
+        animal ? animalImageEndpointName() : undefined
+      );
       const imageId = makeId('image', crypto.randomUUID().replace(/-/g, ''));
       const key = imageKey(userId, id, imageId);
       await storage.put(key, r.bytes, r.mimeType);
@@ -381,6 +442,7 @@ export async function runJob(id: string): Promise<void> {
         entityId,
         storageKey: key,
         mimeType: r.mimeType,
+        characterKind,
         spec,
         prompt,
         // A variation run carries the owning character, so its images are that

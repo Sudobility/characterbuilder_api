@@ -4,6 +4,7 @@ import {
   normalizeLegacyHairStyle,
   type Character,
   type CreateCharacterRequest,
+  type FaceSpec,
   type GeneratedImage,
   type UpdateCharacterRequest,
 } from '@sudobility/characterbuilder_types';
@@ -15,12 +16,16 @@ import { toGeneratedImage } from './generation';
 type Row = typeof characters.$inferSelect;
 
 function toCharacter(r: Row): Character {
+  const kind = r.kind ?? 'human';
   return {
     id: r.id,
     name: r.name,
+    kind,
     role: r.role,
     notes: r.notes,
-    spec: normalizeLegacyHairStyle(r.spec),
+    // The legacy hair-style normalization is human-only; animal specs pass through.
+    spec:
+      kind === 'human' ? normalizeLegacyHairStyle(r.spec as FaceSpec) : r.spec,
     previewImageId: r.previewImageId,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -102,6 +107,7 @@ export async function createCharacter(
       userId,
       entityId,
       name: req.name,
+      kind: req.kind ?? 'human',
       role: req.role ?? null,
       notes: req.notes ?? null,
       spec: req.spec ?? {},
@@ -218,6 +224,7 @@ export async function updateCharacter(
   await getCharacter(entityId, id); // 404 if not owned
   const patch: Partial<Row> = { updatedAt: new Date() };
   if (req.name !== undefined) patch.name = req.name;
+  if (req.kind !== undefined) patch.kind = req.kind;
   if (req.role !== undefined) patch.role = req.role;
   if (req.notes !== undefined) patch.notes = req.notes;
   if (req.spec !== undefined) patch.spec = req.spec;

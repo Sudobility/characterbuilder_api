@@ -159,6 +159,14 @@ export async function initDatabase(): Promise<void> {
   // Per-image framing (headshot … full-length) so a character can separate its
   // headshots from full-body shots.
   await sql`ALTER TABLE generation_images ADD COLUMN IF NOT EXISTS shot TEXT`;
+  // Animal characters (forward-only): a character/generation has a kind — 'human'
+  // or an animal species (dog, cat, mouse, rat, bird, snake). The generations &
+  // generation_images column is `character_kind` to avoid clashing with the
+  // existing `kind` (generation stage: face | head-/body-/clothed-sheet).
+  // Default 'human' means every pre-animal row reads as a face — no backfill.
+  await sql`ALTER TABLE characters ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'human'`;
+  await sql`ALTER TABLE generations ADD COLUMN IF NOT EXISTS character_kind TEXT NOT NULL DEFAULT 'human'`;
+  await sql`ALTER TABLE generation_images ADD COLUMN IF NOT EXISTS character_kind TEXT NOT NULL DEFAULT 'human'`;
   // At most one running job per user — the real concurrency guarantee (an
   // app-level check races under READ COMMITTED). A losing promotion is a no-op.
   await sql`CREATE UNIQUE INDEX IF NOT EXISTS generations_one_running_per_user

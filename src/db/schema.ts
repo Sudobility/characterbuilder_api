@@ -21,8 +21,9 @@ import {
   createEntityMembersTablePublic,
 } from '@sudobility/entity_service';
 import type {
-  Demographics,
-  FaceSpec,
+  CharacterDemographics,
+  CharacterKind,
+  CharacterSpec,
   GenerationParams,
 } from '@sudobility/characterbuilder_types';
 
@@ -74,9 +75,12 @@ export const characters = pgTable('characters', {
   // "deleting" one just clears the name (hidden from the Characters list, row
   // and image kept).
   name: text('name'),
+  // Character kind: 'human' (the classic FaceSpec) or an animal species
+  // ('dog', 'cat', …). Defaults to 'human' so pre-animal rows read as faces.
+  kind: text('kind').$type<CharacterKind>().notNull().default('human'),
   role: text('role'),
   notes: text('notes'),
-  spec: jsonb('spec').$type<FaceSpec>().notNull().default({}),
+  spec: jsonb('spec').$type<CharacterSpec>().notNull().default({}),
   previewImageId: text('preview_image_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -90,8 +94,11 @@ export const generations = pgTable('generations', {
   // The job's inputs: a base (partial) spec the caster fills per image, plus the
   // demographics that steer that casting. `prompt` holds the first image's prompt
   // (kept for history; each image records its own prompt on generation_images).
-  spec: jsonb('spec').$type<FaceSpec>(),
-  demographics: jsonb('demographics').$type<Demographics>(),
+  // The character kind this job generates ('human' | species). Distinct from the
+  // `kind` column below, which is the generation stage (face | *-sheet).
+  characterKind: text('character_kind').$type<CharacterKind>().notNull().default('human'),
+  spec: jsonb('spec').$type<CharacterSpec>(),
+  demographics: jsonb('demographics').$type<CharacterDemographics>(),
   prompt: text('prompt'),
   // The user's free-text prompt (simplified /new flow), appended to the composed
   // image prompt at render time so the model has the original wording.
@@ -120,8 +127,10 @@ export const generationImages = pgTable('generation_images', {
   entityId: uuid('entity_id'),
   storageKey: text('storage_key').notNull(),
   mimeType: text('mime_type').notNull().default('image/png'),
+  // The character kind that produced this image ('human' | species).
+  characterKind: text('character_kind').$type<CharacterKind>().notNull().default('human'),
   // The fully-cast spec and composed prompt that produced THIS image.
-  spec: jsonb('spec').$type<FaceSpec>(),
+  spec: jsonb('spec').$type<CharacterSpec>(),
   prompt: text('prompt'),
   // For a sheet image, its view/direction label (e.g. `front`, `back-left`).
   role: text('role'),

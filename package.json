@@ -1,6 +1,6 @@
 {
   "name": "characterbuilder_api",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "CharacterBuilder backend REST API: FaceSpec CRUD, prompt composition, image generation via shapeshyft, credits",
   "module": "src/index.ts",
   "type": "module",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@hono/zod-validator": "~0.7.6",
     "@sudobility/auth_service": "^1.1.36",
-    "@sudobility/characterbuilder_types": "^0.1.18",
+    "@sudobility/characterbuilder_types": "^0.1.19",
     "@sudobility/consumables_service": "^0.1.23",
     "@sudobility/entity_service": "^1.0.56",
     "@sudobility/resources_service": "^0.1.5",

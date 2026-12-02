@@ -554,7 +554,12 @@ export async function attractiveDistributionsRemote(
 
 /* ──────────────────────── Animal structured + image calls ─────────────────── */
 
-const ANIMAL_CONDITIONAL_KEYS = new Set<string>(ANIMAL_STYLE_KEYS);
+// Staging keys (never cast) plus `secondaryColor`, which a species `constrain`
+// drops for a solid-patterned animal — so neither is required by the gate.
+const ANIMAL_CONDITIONAL_KEYS = new Set<string>([
+  ...ANIMAL_STYLE_KEYS,
+  'secondaryColor',
+]);
 
 /**
  * Completeness gate for an animal spec (the animal analog of

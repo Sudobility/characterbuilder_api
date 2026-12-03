@@ -345,7 +345,16 @@ export async function getImage(
       and(eq(generationImages.id, imageId), eq(generationImages.entityId, entityId))
     );
   if (!row) throw new HttpError(404, 'Image not found');
-  return toGeneratedImage(row);
+  const image = toGeneratedImage(row);
+  // Attach the parent generation's params so a client can faithfully re-render
+  // this image (e.g. a variation) with the SAME settings — art style, size,
+  // shot, expression, Look level — instead of resetting to defaults.
+  const [gen] = await getDb()
+    .select({ params: generations.params })
+    .from(generations)
+    .where(eq(generations.id, row.generationId));
+  if (gen?.params) image.params = gen.params;
+  return image;
 }
 
 /** Serve raw bytes for an image id the entity owns. */

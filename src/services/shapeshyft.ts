@@ -9,8 +9,11 @@ import {
   BODY_VIEWS,
   FACE_FEATURE_VALUES,
   HEAD_DIRECTIONS,
+  SKIN_MARKS,
+  WRINKLE_AREAS,
   animalFeatureValues,
   faceDistributionsSchema,
+  faceSpecSchema,
   sanitizeAnimalSpec,
   sanitizeFaceSpec,
   visualStyleById,
@@ -72,9 +75,36 @@ interface ShapeShyftMedia {
 interface ShapeShyftBody {
   success?: boolean;
   error?: string;
+  details?: {
+    code?: unknown;
+    request_id?: unknown;
+    moderation_details?: { moderation_stage?: unknown };
+  };
   data?: { output?: unknown; generated_media?: ShapeShyftMedia[] };
   output?: unknown;
   generated_media?: ShapeShyftMedia[];
+}
+
+function imageResponseError(endpoint: string, status: number, body: ShapeShyftBody): HttpError {
+  const message = body.error ?? `HTTP ${status}`;
+  const code = body.details?.code;
+  const moderationBlocked =
+    code === 'moderation_blocked' ||
+    code === 'content_policy_violation' ||
+    /\b(?:moderation[_ ]blocked|content[ _]policy|safety system|content filters?|refused to generate|refused this (?:prompt|request))\b/i.test(message);
+  if (!moderationBlocked) return new HttpError(502, `ShapeShyft ${endpoint} failed: ${message}`);
+
+  const stage = body.details?.moderation_details?.moderation_stage;
+  const requestId = body.details?.request_id;
+  log('warn', '[image] provider moderation blocked request', {
+    endpoint,
+    upstreamStatus: status,
+    ...(code === 'moderation_blocked' || code === 'content_policy_violation' ? { code } : {}),
+    ...(stage === 'input' || stage === 'output' ? { stage } : {}),
+    ...(typeof requestId === 'string' && /^req_[a-z0-9]+$/i.test(requestId) ? { requestId } : {}),
+  });
+  if (stage === 'output') return new HttpError(422, 'The image provider did not release the generated image.');
+  return new HttpError(422, 'The image provider declined this request. Review the reference photo and requested edits.');
 }
 
 export interface GeneratedBytes {
@@ -225,10 +255,7 @@ export async function generateImage(
     );
   }
   if (!response.ok || body.success === false) {
-    const message = body.error ?? `HTTP ${response.status}`;
-    if (/refus|content[ _]policy|safety/i.test(message))
-      throw new HttpError(422, 'The provider declined this prompt');
-    throw new HttpError(502, `ShapeShyft ${name} failed: ${message}`);
+    throw imageResponseError(name, response.status, body);
   }
 
   const payload = body.data ?? body;
@@ -303,10 +330,7 @@ export async function generateSheet(
     );
   }
   if (!response.ok || body.success === false) {
-    const message = body.error ?? `HTTP ${response.status}`;
-    if (/refus|content[ _]policy|safety/i.test(message))
-      throw new HttpError(422, 'The provider declined this prompt');
-    throw new HttpError(502, `ShapeShyft ${endpoint} failed: ${message}`);
+    throw imageResponseError(endpoint, response.status, body);
   }
 
   const payload = body.data ?? body;
@@ -729,50 +753,40 @@ export async function describeToSpecRemote(
   }
 }
 
-/**
- * Analyze-to-spec (vision): send an uploaded headshot (a `data:image/...` URL,
- * auto-detected as media by ShapeShyft) plus the vocabulary to the
- * `character-analyze` endpoint, and read the face into a PARTIAL FaceSpec. Output
- * is sanitized like describe. Throws only when the endpoint is unconfigured/unreachable.
- */
+// A single uncalibrated photo cannot establish exact age, ancestry or millimeters.
+const nonObservableFaceFields = new Set([
+  'ageYears', 'ancestry', 'ancestryNote', 'mouthWidthMm',
+  'upperVermilionHeightMm', 'lowerVermilionHeightMm', 'philtrumLengthMm',
+]);
+const photoFaceAttributes = Object.keys(faceSpecSchema.shape)
+  .filter((key) => !nonObservableFaceFields.has(key));
+const photoFaceAttributeSet = new Set(photoFaceAttributes);
+const photoFaceVocabulary = {
+  ...Object.fromEntries(
+    Object.entries(FACE_FEATURE_VALUES).filter(([key]) => photoFaceAttributeSet.has(key))
+  ),
+  skinMarks: SKIN_MARKS,
+  wrinkleAreas: WRINKLE_AREAS,
+};
+
+export function facePhotoAnalysisInput(image: string, demographics?: Demographics) {
+  return { image, demographics, attributes: photoFaceAttributes, vocabulary: photoFaceVocabulary };
+}
+
+export function sanitizePhotoFaceSpec(raw: unknown): FaceSpec {
+  return Object.fromEntries(
+    Object.entries(sanitizeFaceSpec(raw)).filter(([key]) => photoFaceAttributeSet.has(key))
+  ) as FaceSpec;
+}
+
+/** Read the requested, visible attributes from a photo into a partial FaceSpec. */
 export async function analyzeImageRemote(
   image: string,
   demo?: Demographics
 ): Promise<FaceSpec> {
-  const base = getEnv('SHAPESHYFT_ENDPOINT_URL');
-  const key = getEnv('SHAPESHYFT_API_KEY');
-  if (!base || !key || !shapeShyftConfigured()) {
-    throw new HttpError(503, 'Analyze endpoint is not configured');
-  }
-  const name = analyzeEndpointName();
-  const url = `${base.replace(/\/+$/, '')}/${name}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs());
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        image,
-        demographics: demo,
-        vocabulary: FACE_FEATURE_VALUES,
-      }),
-      signal: controller.signal,
-    });
-    const body = (await response.json()) as ShapeShyftBody;
-    if (!response.ok || body.success === false) {
-      throw new HttpError(502,
-        `ShapeShyft ${name} failed: ${body.error ?? `HTTP ${response.status}`}`
-      );
-    }
-    const output = (body.data?.output ?? body.output) as
-      | { spec?: unknown }
-      | undefined;
-    return sanitizeFaceSpec(output?.spec ?? {});
-  } finally {
-    clearTimeout(timer);
-  }
+  const output = (await postStructured(
+    analyzeEndpointName(),
+    facePhotoAnalysisInput(image, demo)
+  )) as { spec?: unknown } | undefined;
+  return sanitizePhotoFaceSpec(output?.spec);
 }

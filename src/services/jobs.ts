@@ -32,6 +32,7 @@ import {
   hashSeed,
   isAnimalKind,
   makeId,
+  visualStyleById,
   type AnimalDemographics,
   type AnimalSpecies,
   type BodySpec,
@@ -350,10 +351,28 @@ export async function runJob(id: string): Promise<void> {
   pendingReferenceImages.delete(id);
   const extraReferenceImages = pendingExtraReferenceImages.get(id);
   pendingExtraReferenceImages.delete(id);
-  // The user's free-text prompt (simplified /new flow), appended verbatim to the
-  // composed image prompt so the image model has the original wording on top of
-  // the specified + cast traits.
   const userPrompt = (job.description ?? '').trim();
+  // A look-alike uses the uploaded photo and the uncast attribute draft.
+  // Recognize older prompt wording so existing clients retain the same flow.
+  const legacyLookalike = !!referenceImage &&
+    userPrompt.startsWith('Render the SAME person shown in the reference photo');
+  const isLookalike = legacyLookalike ||
+    userPrompt.startsWith('Create a portrait with a softened resemblance to the reference photo.') ||
+    userPrompt.startsWith('Create a new character with a subtle resemblance to the reference photo.');
+  const style = isLookalike ? visualStyleById(params.artStyle) : undefined;
+  const referenceSex = (baseSpec as FaceSpec).sex;
+  const lookalikePrompt = isLookalike
+    ? [
+        'Framing: ' + params.shot + '.',
+        style && ('Art style: ' + style.name + '. ' + style.description),
+        animal && characterKind !== 'other' && ('Requested animal species: ' + characterKind + '.'),
+        params.styleNote,
+        userPrompt,
+        !animal && referenceSex && !userPrompt.includes('\n\nReference presentation: ') &&
+          ('Reference presentation: ' + referenceSex + '. Apply it unless the description or explicit edits request a different one.'),
+        Object.keys(baseSpec).length > 0 && ('Reference attributes\n' + JSON.stringify(baseSpec)),
+      ].filter(Boolean).join('\n\n')
+    : undefined;
 
   const started = Date.now();
   const storage = getStorage();
@@ -368,7 +387,7 @@ export async function runJob(id: string): Promise<void> {
       // ancestry taxonomy; animal casting draws from breed-weighted odds. Both are
       // first-party data, deterministic, no network call.
       let spec: CharacterSpec;
-      let prompt: string;
+      let prompt = lookalikePrompt ?? '';
       if (animal) {
         const species = characterKind as AnimalSpecies;
         const cast = castAnimalSpec(
@@ -382,21 +401,23 @@ export async function runJob(id: string): Promise<void> {
         spec = cast.spec as CharacterSpec;
         // Non-bypassable completeness gate before either compose path.
         assertCompleteAnimalSpec(species, cast.spec);
-        try {
-          prompt = await composeAnimalRemote(species, cast.spec, {
-            shot: params.shot,
-            expression: params.expression,
-            artStyle: params.artStyle,
-          });
-        } catch (err) {
-          log('warn', '[job] remote animal compose failed; using local composeAnimalPrompt', {
-            id,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          prompt = composeAnimalPrompt(species, cast.spec, {
-            pose: params.shot,
-            expression: params.expression,
-          });
+        if (!isLookalike) {
+          try {
+            prompt = await composeAnimalRemote(species, cast.spec, {
+              shot: params.shot,
+              expression: params.expression,
+              artStyle: params.artStyle,
+            });
+          } catch (err) {
+            log('warn', '[job] remote animal compose failed; using local composeAnimalPrompt', {
+              id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            prompt = composeAnimalPrompt(species, cast.spec, {
+              pose: params.shot,
+              expression: params.expression,
+            });
+          }
         }
       } else {
         const cast = castFaceSpec(baseSpec as FaceSpec, demographics, {
@@ -412,19 +433,20 @@ export async function runJob(id: string): Promise<void> {
         assertCompleteSpec(cast.spec);
         // Two-stage: an LLM writes the prose prompt from the complete spec; fall
         // back to the local deterministic composer if that endpoint is down.
-        try {
-          prompt = `${await composeRemote(cast.spec, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(cast.spec)} ${composeLipClause(cast.spec)}`.trim();
-        } catch (err) {
-          log('warn', '[job] remote compose failed; using local composePrompt', {
-            id,
-            error: err instanceof Error ? err.message : String(err),
-          });
-          prompt = composePrompt(cast.spec, params);
+        if (!isLookalike) {
+          try {
+            prompt = `${await composeRemote(cast.spec, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(cast.spec)} ${composeLipClause(cast.spec)}`.trim();
+          } catch (err) {
+            log('warn', '[job] remote compose failed; using local composePrompt', {
+              id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            prompt = composePrompt(cast.spec, params);
+          }
         }
       }
-      // Fold in the user's own wording (both compose paths) so the image model
-      // works from the raw prompt in addition to the structured/cast traits.
-      if (userPrompt) prompt = `${prompt} ${userPrompt}`.trim();
+      if (!isLookalike && userPrompt)
+        prompt = `${prompt} ${userPrompt}`.trim();
       if (!firstPrompt) firstPrompt = prompt;
       const r = await renderImage(
         prompt,

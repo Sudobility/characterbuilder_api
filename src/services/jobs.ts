@@ -19,6 +19,8 @@
  */
 import { and, asc, eq } from 'drizzle-orm';
 import {
+  LOOKALIKE_PROFILES,
+  LOOKALIKE_PROMPT_START,
   SHEET_EXPECTED_COUNT,
   SHEET_ROLES,
   castAnimalSpec,
@@ -64,6 +66,7 @@ import {
   sheetEndpointName,
 } from './shapeshyft';
 import { getCharacter } from './characters';
+import { lookalikeStylingPrompt, resizeLookalikeReference } from './lookalike';
 
 /** Transient reference images, keyed by job id (never persisted — see header). */
 const pendingReferenceImages = new Map<string, string>();
@@ -144,6 +147,9 @@ export async function enqueueGeneration(
 
   const id = makeId('generation', crypto.randomUUID().replace(/-/g, ''));
   const { spec, characterId, kind } = await resolveBaseSpec(entityId, req);
+  const referenceImage = req.referenceImage && params.lookalikeLevel
+    ? await resizeLookalikeReference(req.referenceImage, params.lookalikeLevel)
+    : req.referenceImage;
 
   // Reserve the full cost atomically against the entity (402 if short).
   const reserved = await reserveCredits(entityId, cost, `gen:${id}`);
@@ -195,7 +201,7 @@ export async function enqueueGeneration(
     throw err;
   }
 
-  if (req.referenceImage) pendingReferenceImages.set(id, req.referenceImage);
+  if (referenceImage) pendingReferenceImages.set(id, referenceImage);
   if (req.referenceImages?.length)
     pendingExtraReferenceImages.set(id, req.referenceImages);
   startNext(userId);
@@ -356,8 +362,8 @@ export async function runJob(id: string): Promise<void> {
   // Recognize older prompt wording so existing clients retain the same flow.
   const legacyLookalike = !!referenceImage &&
     userPrompt.startsWith('Render the SAME person shown in the reference photo');
-  const isLookalike = legacyLookalike ||
-    userPrompt.startsWith('Create a portrait with a softened resemblance to the reference photo.') ||
+  const isLookalike = !!params.lookalikeLevel || legacyLookalike ||
+    userPrompt.startsWith(LOOKALIKE_PROMPT_START) ||
     userPrompt.startsWith('Create a new character with a subtle resemblance to the reference photo.');
   const style = isLookalike ? visualStyleById(params.artStyle) : undefined;
   const referenceSex = (baseSpec as FaceSpec).sex;
@@ -367,9 +373,14 @@ export async function runJob(id: string): Promise<void> {
         style && ('Art style: ' + style.name + '. ' + style.description),
         animal && characterKind !== 'other' && ('Requested animal species: ' + characterKind + '.'),
         params.styleNote,
+        params.lookalikeLevel && (
+          'Selected look-alike level: ' + params.lookalikeLevel + '. ' +
+          LOOKALIKE_PROFILES[params.lookalikeLevel].direction
+        ),
         userPrompt,
         !animal && referenceSex && !userPrompt.includes('\n\nReference presentation: ') &&
           ('Reference presentation: ' + referenceSex + '. Apply it unless the description or explicit edits request a different one.'),
+        !animal && lookalikeStylingPrompt(baseSpec as FaceSpec),
         Object.keys(baseSpec).length > 0 && ('Reference attributes\n' + JSON.stringify(baseSpec)),
       ].filter(Boolean).join('\n\n')
     : undefined;
@@ -382,6 +393,8 @@ export async function runJob(id: string): Promise<void> {
 
   for (let i = 0; i < cost; i++) {
     try {
+      if (params.lookalikeLevel && !referenceImage)
+        throw new HttpError(422, 'The look-alike reference is no longer available. Upload it again and retry.');
       // Ephemeral: re-cast the unset traits for every image → a new coherent
       // individual each time (fresh seed per image). Human casting descends the
       // ancestry taxonomy; animal casting draws from breed-weighted odds. Both are

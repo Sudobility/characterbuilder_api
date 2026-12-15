@@ -758,8 +758,11 @@ const nonObservableFaceFields = new Set([
   'ageYears', 'ancestry', 'ancestryNote', 'mouthWidthMm',
   'upperVermilionHeightMm', 'lowerVermilionHeightMm', 'philtrumLengthMm',
 ]);
-const photoFaceAttributes = Object.keys(faceSpecSchema.shape)
-  .filter((key) => !nonObservableFaceFields.has(key));
+const photoFaceAttributes = [...new Set([
+  'hairStyleDetails',
+  'facialAccessories',
+  ...Object.keys(faceSpecSchema.shape).filter((key) => !nonObservableFaceFields.has(key)),
+])];
 const photoFaceAttributeSet = new Set(photoFaceAttributes);
 const photoFaceVocabulary = {
   ...Object.fromEntries(

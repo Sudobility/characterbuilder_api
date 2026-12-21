@@ -476,7 +476,9 @@ export async function runJob(id: string): Promise<void> {
           : '';
         const face = spec as FaceSpec;
         const hairstyle = HAIRSTYLE_CATALOG.find((style) => style.id === face.hairStyle);
-        const hair = hairstyle && `Requested hairstyle: ${hairstyle.label}.`;
+        const hair = hairstyle && ('description' in hairstyle
+          ? `Requested hairstyle: ${hairstyle.label}. ${hairstyle.description}.`
+          : `Requested hairstyle: ${hairstyle.label}.`);
         const details = face.hairStyleDetails && `Hairstyle details: ${face.hairStyleDetails}.`;
         prompt = [geometry + likeness, hair, details, prompt].filter(Boolean).join('\n\n');
       }

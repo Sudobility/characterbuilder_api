@@ -755,7 +755,7 @@ export async function describeToSpecRemote(
 
 // A single uncalibrated photo cannot establish exact age, ancestry or millimeters.
 const nonObservableFaceFields = new Set([
-  'ageYears', 'ancestry', 'ancestryNote', 'mouthWidthMm',
+  'ageYears', 'ancestry', 'ancestryNote', 'head3d', 'mouthWidthMm',
   'upperVermilionHeightMm', 'lowerVermilionHeightMm', 'philtrumLengthMm',
 ]);
 const photoFaceAttributes = [...new Set([

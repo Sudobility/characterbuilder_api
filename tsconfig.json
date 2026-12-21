@@ -18,7 +18,11 @@
       "bun"
     ],
     "baseUrl": ".",
-    "paths": {}
+    "paths": {
+      "@sudobility/characterbuilder_types": [
+        "./node_modules/@sudobility/characterbuilder_types"
+      ]
+    }
   },
   "include": [
     "src",

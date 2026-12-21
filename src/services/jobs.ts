@@ -19,6 +19,7 @@
  */
 import { and, asc, eq } from 'drizzle-orm';
 import {
+  HAIRSTYLE_CATALOG,
   LOOKALIKE_PROFILES,
   LOOKALIKE_PROMPT_START,
   SHEET_EXPECTED_COUNT,
@@ -147,9 +148,14 @@ export async function enqueueGeneration(
 
   const id = makeId('generation', crypto.randomUUID().replace(/-/g, ''));
   const { spec, characterId, kind } = await resolveBaseSpec(entityId, req);
-  const referenceImage = req.referenceImage && params.lookalikeLevel
+  if (params.headModel && kind !== 'human')
+    throw new HttpError(400, 'A 3D head reference requires a human character');
+  const referenceImage = req.referenceImage && params.lookalikeLevel && !params.headModel
     ? await resizeLookalikeReference(req.referenceImage, params.lookalikeLevel)
     : req.referenceImage;
+  const extraReferenceImages = req.referenceImages?.slice();
+  if (params.headModel && params.lookalikeLevel && extraReferenceImages?.[0])
+    extraReferenceImages[0] = await resizeLookalikeReference(extraReferenceImages[0], params.lookalikeLevel);
 
   // Reserve the full cost atomically against the entity (402 if short).
   const reserved = await reserveCredits(entityId, cost, `gen:${id}`);
@@ -202,8 +208,8 @@ export async function enqueueGeneration(
   }
 
   if (referenceImage) pendingReferenceImages.set(id, referenceImage);
-  if (req.referenceImages?.length)
-    pendingExtraReferenceImages.set(id, req.referenceImages);
+  if (extraReferenceImages?.length)
+    pendingExtraReferenceImages.set(id, extraReferenceImages);
   startNext(userId);
   return id;
 }
@@ -362,9 +368,9 @@ export async function runJob(id: string): Promise<void> {
   // Recognize older prompt wording so existing clients retain the same flow.
   const legacyLookalike = !!referenceImage &&
     userPrompt.startsWith('Render the SAME person shown in the reference photo');
-  const isLookalike = !!params.lookalikeLevel || legacyLookalike ||
+  const isLookalike = !params.headModel && (!!params.lookalikeLevel || legacyLookalike ||
     userPrompt.startsWith(LOOKALIKE_PROMPT_START) ||
-    userPrompt.startsWith('Create a new character with a subtle resemblance to the reference photo.');
+    userPrompt.startsWith('Create a new character with a subtle resemblance to the reference photo.'));
   const style = isLookalike ? visualStyleById(params.artStyle) : undefined;
   const referenceSex = (baseSpec as FaceSpec).sex;
   const lookalikePrompt = isLookalike
@@ -395,6 +401,8 @@ export async function runJob(id: string): Promise<void> {
     try {
       if (params.lookalikeLevel && !referenceImage)
         throw new HttpError(422, 'The look-alike reference is no longer available. Upload it again and retry.');
+      if (params.headModel && !referenceImage)
+        throw new HttpError(422, 'The 3D head reference is no longer available. Rebuild the head and retry.');
       // Ephemeral: re-cast the unset traits for every image → a new coherent
       // individual each time (fresh seed per image). Human casting descends the
       // ancestry taxonomy; animal casting draws from breed-weighted odds. Both are
@@ -447,8 +455,9 @@ export async function runJob(id: string): Promise<void> {
         // Two-stage: an LLM writes the prose prompt from the complete spec; fall
         // back to the local deterministic composer if that endpoint is down.
         if (!isLookalike) {
+          const { head3d: _head3d, ...portraitTraits } = cast.spec;
           try {
-            prompt = `${await composeRemote(cast.spec, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(cast.spec)} ${composeLipClause(cast.spec)}`.trim();
+            prompt = `${await composeRemote(portraitTraits, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(portraitTraits)} ${composeLipClause(portraitTraits)}`.trim();
           } catch (err) {
             log('warn', '[job] remote compose failed; using local composePrompt', {
               id,
@@ -460,6 +469,17 @@ export async function runJob(id: string): Promise<void> {
       }
       if (!isLookalike && userPrompt)
         prompt = `${prompt} ${userPrompt}`.trim();
+      if (params.headModel) {
+        const geometry = 'Use the first reference image as the approved 3D head. Preserve its facial proportions, contours and feature placement. Render the requested portrait style, expression, hairstyle, skin and appearance attributes. Treat the reference lighting, materials and background as preview settings.';
+        const likeness = params.lookalikeLevel
+          ? ` Use the second reference for compatible likeness cues. ${LOOKALIKE_PROFILES[params.lookalikeLevel].direction}`
+          : '';
+        const face = spec as FaceSpec;
+        const hairstyle = HAIRSTYLE_CATALOG.find((style) => style.id === face.hairStyle);
+        const hair = hairstyle && `Requested hairstyle: ${hairstyle.label}.`;
+        const details = face.hairStyleDetails && `Hairstyle details: ${face.hairStyleDetails}.`;
+        prompt = [geometry + likeness, hair, details, prompt].filter(Boolean).join('\n\n');
+      }
       if (!firstPrompt) firstPrompt = prompt;
       const r = await renderImage(
         prompt,

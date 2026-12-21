@@ -9,14 +9,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 
 const TEST_DB = 'characterbuilder_apitest';
-const LOCAL = `postgres://localhost:5432/${TEST_DB}`;
+const LOCAL_PG = `postgres://localhost:${Number(process.env.CHARACTERBUILDER_TEST_PGPORT ?? 5432)}`;
+const LOCAL = `${LOCAL_PG}/${TEST_DB}`;
 
 let ready = false;
 
 beforeAll(async () => {
   // Create the test DB (idempotent) via the maintenance connection.
   try {
-    const admin = postgres('postgres://localhost:5432/postgres', { onnotice: () => {} });
+    const admin = postgres(`${LOCAL_PG}/postgres`, { onnotice: () => {} });
     try {
       await admin`CREATE DATABASE ${admin.unsafe(TEST_DB)}`;
     } catch (e) {
@@ -55,6 +56,27 @@ const call = async (req: Request) => {
 };
 
 describe('characterbuilder_api app (db)', () => {
+  it('persists the chosen hairstyle and editable 3D head controls', async () => {
+    if (!ready) return;
+    const headers = {
+      'content-type': 'application/json',
+      authorization: 'Bearer dev:dbt-head:head@b.co',
+    };
+    const spec = {
+      hairStyle: 'fulani-braids',
+      head3d: { version: '7.8.0', values: { cheekFill: 0.35, eyeSizeBias: -0.12 },
+        flags: { hair: false }, seed: 42 },
+    };
+    const created = await call(new Request('http://t/api/v1/characters', {
+      method: 'POST', headers, body: JSON.stringify({ name: '3D head test', spec }),
+    }));
+    expect(created.status).toBe(201);
+    const { id } = created.body?.data as { id: string };
+    const loaded = await call(new Request(`http://t/api/v1/characters/${id}`, { headers }));
+    expect(loaded.status).toBe(200);
+    expect((loaded.body?.data as { spec: unknown }).spec).toEqual(spec);
+  });
+
   it('rejects a schema-invalid /generate with 400', async () => {
     if (!ready) return;
     const r = await call(

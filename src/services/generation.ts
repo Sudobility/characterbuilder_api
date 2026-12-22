@@ -11,7 +11,6 @@ import {
   type ComposeRequest,
   type Generation,
   type GeneratedImage,
-  type GenerateRequest,
   type DescribeRequest,
   type DescribeResponse,
   type AnalyzeRequest,
@@ -23,6 +22,7 @@ import {
 import { type PaginatedResponse } from '@sudobility/types';
 import { getDb, generations, generationImages } from '../db';
 import { HttpError } from '../lib/errors';
+import type { PortraitRequest } from '../lib/portrait-request';
 import { getStorage, imageUrl } from './storage';
 import { getCharacter } from './characters';
 import { enqueueGeneration, enqueueSheet } from './jobs';
@@ -174,7 +174,7 @@ export function toGeneratedImage(
 export async function generate(
   entityId: string,
   userId: string,
-  req: GenerateRequest
+  req: PortraitRequest
 ): Promise<Generation> {
   // Idempotent replay: a retried request with the same key returns the first job.
   if (req.idempotencyKey) {

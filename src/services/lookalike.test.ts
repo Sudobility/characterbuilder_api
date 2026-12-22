@@ -1,20 +1,50 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { generateRequestSchema, LOOKALIKE_LEVELS, LOOKALIKE_PROFILES } from '@sudobility/characterbuilder_types';
-import { lookalikeStylingPrompt, resizeLookalikeReference } from './lookalike';
+import { LOOKALIKE_LEVELS, LOOKALIKE_PROFILES } from '@sudobility/characterbuilder_types';
+import { portraitRequestSchema } from '../lib/portrait-request';
+import { lookalikeStylingPrompt, requestedHairstylePrompt, resizeLookalikeReference } from './lookalike';
 import { facePhotoAnalysisInput, sanitizePhotoFaceSpec } from './shapeshyft';
 
 describe('look-alike levels', () => {
+  it('uses catalog details and gives a selected hairstyle priority over reference hair', () => {
+    const requestedHairstyle = 'saudi-bridal-updo';
+    const params = { requestedHairstyle };
+    expect(portraitRequestSchema.parse({ params }).params.requestedHairstyle).toBe(requestedHairstyle);
+    expect(portraitRequestSchema.safeParse({
+      params: { ...params, preservePhotoHairstyle: true },
+      referenceImage: 'data:image/png;base64,AA==',
+    }).success).toBe(false);
+    expect(requestedHairstylePrompt(requestedHairstyle)).toContain(
+      'Required hairstyle: Saudi bridal updo. A sculpted low bridal chignon with glossy side-swept waves and discreet pearl pins.'
+    );
+    expect(lookalikeStylingPrompt({}, true)).toContain('Replace its hairstyle');
+  });
+
+  it('requires the uploaded hairstyle photo separately from an approved 3D head', () => {
+    const photo = 'data:image/png;base64,AA==';
+    const head = 'data:image/jpeg;base64,AAAA';
+    const photoOnly = { params: { preservePhotoHairstyle: true as const } };
+    const withHead = { params: { ...photoOnly.params, headModel: true as const }, referenceImage: head };
+    expect(portraitRequestSchema.safeParse(photoOnly).success).toBe(false);
+    expect(portraitRequestSchema.parse({
+      ...photoOnly, referenceImage: photo,
+    }).params).toMatchObject({ preservePhotoHairstyle: true });
+    expect(portraitRequestSchema.safeParse(withHead).success).toBe(false);
+    expect(portraitRequestSchema.parse({
+      ...withHead, referenceImages: [photo],
+    }).referenceImages).toEqual([photo]);
+  });
+
   it('retains old requests and requires a photo for a selected level', () => {
-    expect(generateRequestSchema.parse({}).params.lookalikeLevel).toBeUndefined();
+    expect(portraitRequestSchema.parse({}).params.lookalikeLevel).toBeUndefined();
     for (const level of LOOKALIKE_LEVELS) {
       const request = { params: { lookalikeLevel: level } };
-      expect(generateRequestSchema.safeParse(request).success).toBe(false);
-      expect(generateRequestSchema.parse({
+      expect(portraitRequestSchema.safeParse(request).success).toBe(false);
+      expect(portraitRequestSchema.parse({
         ...request, referenceImage: 'data:image/png;base64,AA==',
       }).params.lookalikeLevel).toBe(level);
     }
-    expect(generateRequestSchema.safeParse({
+    expect(portraitRequestSchema.safeParse({
       params: { lookalikeLevel: 'exact' },
       referenceImage: 'data:image/png;base64,AA==',
     }).success).toBe(false);

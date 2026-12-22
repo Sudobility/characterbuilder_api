@@ -5,8 +5,9 @@
  * points at. This suite forces a LOCAL test database, creating it if needed,
  * and skips entirely when no local Postgres is reachable.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import postgres from 'postgres';
+import sharp from 'sharp';
 
 const TEST_DB = 'characterbuilder_apitest';
 const LOCAL_PG = `postgres://localhost:${Number(process.env.CHARACTERBUILDER_TEST_PGPORT ?? 5432)}`;
@@ -56,6 +57,104 @@ const call = async (req: Request) => {
 };
 
 describe('characterbuilder_api app (db)', () => {
+  it.each(['request override', 'legacy FaceSpec'] as const)(
+    'passes the %s hairstyle through the worker even with a look-alike photo',
+    async (source) => {
+      if (!ready) return;
+      const bytes = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: 'white' },
+      }).png().toBuffer();
+      const photo = 'data:image/png;base64,' + bytes.toString('base64');
+      const render = vi.fn(async (
+        _prompt: string, _reference?: string, _extras?: string[]
+      ) => ({ bytes, mimeType: 'image/png' }));
+      const { setRenderImage, resetRenderImage } = await import('./services/jobs');
+      setRenderImage(render);
+      try {
+        const headers = {
+          'content-type': 'application/json',
+          authorization: 'Bearer dev:dbt-hair-overrides:hair@example.test',
+        };
+        const response = await call(new Request('http://t/api/v1/generate', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            spec: source === 'request override'
+              ? { sex: 'female', hairStyle: 'blunt-bob', hairStyleDetails: 'Straight chin-length blunt ends' }
+              : { sex: 'female', hairStyle: 'saudi-bridal-updo' },
+            params: {
+              lookalikeLevel: 'high',
+              ...(source === 'request override' && { requestedHairstyle: 'saudi-bridal-updo' }),
+            },
+            referenceImage: photo,
+          }),
+        }));
+        expect(response.status).toBe(200);
+        const { id, params } = response.body?.data as { id: string; params: unknown };
+        if (source === 'request override') {
+          expect(params).toMatchObject({ requestedHairstyle: 'saudi-bridal-updo' });
+        }
+        await vi.waitFor(async () => {
+          const poll = await call(new Request(`http://t/api/v1/generations/${id}`, { headers }));
+          expect(poll.body?.data).toMatchObject({ status: 'succeeded' });
+        }, { timeout: 5000 });
+        const [prompt, reference] = render.mock.calls[0]!;
+        expect(prompt.startsWith('Required portrait pose:')).toBe(true);
+        expect(prompt).toContain('the eyes on a level horizontal line');
+        expect(prompt).toContain('Explicit attribute overrides\nRequired hairstyle: Saudi bridal updo.');
+        expect(prompt).toContain('glossy side-swept waves and discreet pearl pins');
+        expect(prompt).toContain('Replace its hairstyle');
+        expect(prompt).not.toMatch(/blunt-bob|chin-length blunt ends/);
+        expect(reference).toMatch(/^data:image\/jpeg;base64,/);
+      } finally {
+        resetRenderImage();
+      }
+    }
+  );
+
+  it.each(['uploaded photo', 'approved 3D head and photo'] as const)(
+    'requires an upright portrait when using a %s to keep the hairstyle',
+    async (source) => {
+      if (!ready) return;
+      const bytes = await sharp({
+        create: { width: 16, height: 16, channels: 3, background: 'white' },
+      }).png().toBuffer();
+      const photo = 'data:image/png;base64,' + bytes.toString('base64');
+      const render = vi.fn(async (_prompt: string) => ({ bytes, mimeType: 'image/png' }));
+      const { setRenderImage, resetRenderImage } = await import('./services/jobs');
+      setRenderImage(render);
+      try {
+        const headers = {
+          'content-type': 'application/json',
+          authorization: 'Bearer dev:dbt-upright-portrait:pose@example.test',
+        };
+        const headModel = source === 'approved 3D head and photo';
+        const response = await call(new Request('http://t/api/v1/generate', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            params: { preservePhotoHairstyle: true, ...(headModel && { headModel: true }) },
+            referenceImage: photo,
+            ...(headModel && { referenceImages: [photo] }),
+          }),
+        }));
+        expect(response.status).toBe(200);
+        const { id } = response.body?.data as { id: string };
+        await vi.waitFor(async () => {
+          const poll = await call(new Request(`http://t/api/v1/generations/${id}`, { headers }));
+          expect(poll.body?.data).toMatchObject({ status: 'succeeded' });
+        }, { timeout: 5000 });
+        const [prompt] = render.mock.calls[0]!;
+        expect(prompt.startsWith('Required portrait pose:')).toBe(true);
+        expect(prompt).toContain('Correct any tilt, turn, or pitch in the reference head');
+        expect(prompt).toContain(`Keep the exact hairstyle from the ${headModel ? 'second reference image' : 'reference image'}`);
+        if (headModel) expect(prompt).toContain('Preserve its facial proportions');
+      } finally {
+        resetRenderImage();
+      }
+    }
+  );
+
   it('persists the chosen hairstyle and editable 3D head controls', async () => {
     if (!ready) return;
     const headers = {

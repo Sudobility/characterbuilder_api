@@ -5,7 +5,6 @@ import {
   cursorQuerySchema,
   describeRequestSchema,
   distributionRequestSchema,
-  generateRequestSchema,
   sheetRequestSchema,
   type ComposeResponse,
 } from '@sudobility/characterbuilder_types';
@@ -24,6 +23,7 @@ import {
 import { getDistributions } from '../services/distribution';
 import { ensureUser } from '../services/users';
 import { getEntityId } from '../middleware/auth';
+import { portraitRequestSchema } from '../lib/portrait-request';
 import { validate } from './util';
 
 const router = new Hono();
@@ -56,7 +56,7 @@ router.post('/analyze', validate('json', analyzeRequestSchema), async (c) =>
   c.json(successResponse(await analyze(await getEntityId(c), c.req.valid('json'))))
 );
 
-router.post('/generate', validate('json', generateRequestSchema), async (c) => {
+router.post('/generate', validate('json', portraitRequestSchema), async (c) => {
   // Persisting a generation FKs to users(id); ensure the row exists for a
   // signed-in user who generates before ever calling GET /me.
   await ensureUser(c.get('principal'));

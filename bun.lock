@@ -7,7 +7,7 @@
       "dependencies": {
         "@hono/zod-validator": "~0.7.6",
         "@sudobility/auth_service": "^1.1.36",
-        "@sudobility/characterbuilder_types": "^0.1.23",
+        "@sudobility/characterbuilder_types": "^0.1.24",
         "@sudobility/consumables_service": "^0.1.23",
         "@sudobility/entity_service": "^1.0.56",
         "@sudobility/resources_service": "^0.1.5",
@@ -184,7 +184,7 @@
 
     "@sudobility/auth_service": ["@sudobility/auth_service@1.1.36", "https://npm.pkg.github.com/download/@sudobility/auth_service/1.1.36/52533bba20665ad48a45216e8663a930fdf546db", { "peerDependencies": { "@sudobility/types": "^1.11.2", "firebase-admin": "^13.0.0" } }, "sha512-Aq/5D4vQ5xf9iO0Od5SjlWWQcv7zjDNBFNATR7Gh5TxBRFRTg0DSowzNvyohMPFYZ9Ny9ngsaf6aTqz59uWewQ=="],
 
-    "@sudobility/characterbuilder_types": ["@sudobility/characterbuilder_types@0.1.23", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_types/0.1.23/18d4bc3f8a07de94e22d83506afb20eb96c37caf", { "dependencies": { "@sudobility/types": "^1.11.3", "zod": "~4.6.5" } }, "sha512-AVtzMPXUpT++sztboDQG8c7MH6TxPqRalx9hFcPUHA0G2gtJpKKhy1qpLVuST1SGDt1Y5rZ/0p9ObKqmILn6qw=="],
+    "@sudobility/characterbuilder_types": ["@sudobility/characterbuilder_types@0.1.24", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_types/0.1.24/b1bac43653a10c169e36d01f0adb77e486afb086", { "dependencies": { "@sudobility/types": "^1.11.3", "zod": "~4.6.5" } }, "sha512-W7hRIVlB0jkP7s2g5Qx6q9VuoclHWuX13uuOsqcdz6AXuIxkA5W2ElbjbUu/RAY09YS7HgC3S+9Yb+svioMAIg=="],
 
     "@sudobility/consumables_service": ["@sudobility/consumables_service@0.1.23", "https://npm.pkg.github.com/download/@sudobility/consumables_service/0.1.23/cffd1f5b41819e4dd16bac4e3996861fd74a606c", { "peerDependencies": { "@sudobility/types": "^1.11.2", "drizzle-orm": ">=0.44.0" } }, "sha512-cVuLu5a0FAWXPNsbBzd2zFA9IQ6HG73wPxAxQ/m7XuLOExsLkgZbnd9gLAaFgq+eakjesn81qj+4UGo9G0PFLw=="],
 

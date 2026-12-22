@@ -43,7 +43,6 @@ import {
   type CharacterSpec,
   type Demographics,
   type FaceSpec,
-  type GenerateRequest,
   type HeadSheetTraits,
   type SheetKind,
   type SheetRequest,
@@ -52,6 +51,7 @@ import {
 import { generationImages, generations, getDb } from '../db';
 import { HttpError } from '../lib/errors';
 import { log } from '../lib/log';
+import { portraitParamsSchema, type PortraitRequest } from '../lib/portrait-request';
 import { releaseCredits, reserveCredits } from './credits';
 import { personalEntityId } from './entities';
 import { getStorage } from './storage';
@@ -67,7 +67,20 @@ import {
   sheetEndpointName,
 } from './shapeshyft';
 import { getCharacter } from './characters';
-import { lookalikeStylingPrompt, resizeLookalikeReference } from './lookalike';
+import {
+  lookalikeStylingPrompt,
+  requestedHairstylePrompt,
+  resizeLookalikeReference,
+  UPRIGHT_REFERENCE_PORTRAIT,
+} from './lookalike';
+
+function withoutScalpHair(spec: FaceSpec, keepColor = false): FaceSpec {
+  const {
+    hairTexture, hairColor, hairDensity, hairLength, hairStyle,
+    hairStyleDetails, strandThickness, hairline, balding, greying, ...face
+  } = spec;
+  return keepColor ? { ...face, hairColor, greying } : face;
+}
 
 /** Transient reference images, keyed by job id (never persisted — see header). */
 const pendingReferenceImages = new Map<string, string>();
@@ -141,15 +154,19 @@ async function resolveBaseSpec(
 export async function enqueueGeneration(
   entityId: string,
   userId: string,
-  req: GenerateRequest
+  req: PortraitRequest
 ): Promise<string> {
-  const params = generationParamsSchema.parse(req.params);
+  const params = portraitParamsSchema.parse(req.params);
   const cost = params.count;
 
   const id = makeId('generation', crypto.randomUUID().replace(/-/g, ''));
   const { spec, characterId, kind } = await resolveBaseSpec(entityId, req);
   if (params.headModel && kind !== 'human')
     throw new HttpError(400, 'A 3D head reference requires a human character');
+  if (params.preservePhotoHairstyle && kind !== 'human')
+    throw new HttpError(400, 'A reference hairstyle requires a human character');
+  if (params.requestedHairstyle && kind !== 'human')
+    throw new HttpError(400, 'A catalog hairstyle requires a human character');
   const referenceImage = req.referenceImage && params.lookalikeLevel && !params.headModel
     ? await resizeLookalikeReference(req.referenceImage, params.lookalikeLevel)
     : req.referenceImage;
@@ -341,7 +358,7 @@ export async function runJob(id: string): Promise<void> {
   const userId = job.userId;
   // Entity that owns the images (set at enqueue; fall back for pre-migration rows).
   const entityId = job.entityId ?? (await personalEntityId(userId));
-  const params = generationParamsSchema.parse(job.params);
+  const params = portraitParamsSchema.parse(job.params);
   const cost = params.count;
   // What kind of character this job generates: human (FaceSpec) or an animal
   // species. Drives which caster / compose / image endpoint the loop below uses.
@@ -363,6 +380,19 @@ export async function runJob(id: string): Promise<void> {
   pendingReferenceImages.delete(id);
   const extraReferenceImages = pendingExtraReferenceImages.get(id);
   pendingExtraReferenceImages.delete(id);
+  const photoHair = params.preservePhotoHairstyle;
+  // Older clients sent a chosen hairstyle only in FaceSpec. When a reference
+  // competes with that value, honor it unless the caller asked to keep photo hair.
+  const catalogHair = !animal && !photoHair
+    ? params.requestedHairstyle ?? (referenceImage ? (baseSpec as FaceSpec).hairStyle : undefined)
+    : undefined;
+  const catalogDetails = (baseSpec as FaceSpec).hairStyle === catalogHair
+    ? (baseSpec as FaceSpec).hairStyleDetails
+    : undefined;
+  const photoHairReference = params.headModel ? extraReferenceImages?.[0] : referenceImage;
+  const referenceTraits = photoHair || catalogHair
+    ? withoutScalpHair(baseSpec as FaceSpec, !!catalogHair)
+    : baseSpec;
   const userPrompt = (job.description ?? '').trim();
   // A look-alike uses the uploaded photo and the uncast attribute draft.
   // Recognize older prompt wording so existing clients retain the same flow.
@@ -386,8 +416,8 @@ export async function runJob(id: string): Promise<void> {
         userPrompt,
         !animal && referenceSex && !userPrompt.includes('\n\nReference presentation: ') &&
           ('Reference presentation: ' + referenceSex + '. Apply it unless the description or explicit edits request a different one.'),
-        !animal && lookalikeStylingPrompt(baseSpec as FaceSpec),
-        Object.keys(baseSpec).length > 0 && ('Reference attributes\n' + JSON.stringify(baseSpec)),
+        !animal && lookalikeStylingPrompt(referenceTraits as FaceSpec, !!catalogHair),
+        Object.keys(referenceTraits).length > 0 && ('Reference attributes\n' + JSON.stringify(referenceTraits)),
       ].filter(Boolean).join('\n\n')
     : undefined;
 
@@ -403,6 +433,8 @@ export async function runJob(id: string): Promise<void> {
         throw new HttpError(422, 'The look-alike reference is no longer available. Upload it again and retry.');
       if (params.headModel && !referenceImage)
         throw new HttpError(422, 'The 3D head reference is no longer available. Rebuild the head and retry.');
+      if (photoHair && !photoHairReference)
+        throw new HttpError(422, 'The hairstyle reference is no longer available. Upload it again and retry.');
       // Ephemeral: re-cast the unset traits for every image → a new coherent
       // individual each time (fresh seed per image). Human casting descends the
       // ancestry taxonomy; animal casting draws from breed-weighted odds. Both are
@@ -441,7 +473,9 @@ export async function runJob(id: string): Promise<void> {
           }
         }
       } else {
-        const cast = castFaceSpec(baseSpec as FaceSpec, demographics, {
+        const cast = castFaceSpec(catalogHair
+          ? { ...baseSpec as FaceSpec, hairStyle: catalogHair, hairStyleDetails: catalogDetails }
+          : baseSpec as FaceSpec, demographics, {
           conformity: params.conformity,
           lookBatch: { index: i, seed: hashSeed(id) },
           ...(params.seed === undefined
@@ -454,7 +488,10 @@ export async function runJob(id: string): Promise<void> {
         assertCompleteSpec(cast.spec);
         // Two-stage: an LLM writes the prose prompt from the complete spec; fall
         // back to the local deterministic composer if that endpoint is down.
-        if (!isLookalike) {
+        if ((photoHair || catalogHair) && !isLookalike) {
+          // The selected hairstyle or reference image supplies the hair cues.
+          prompt = composePrompt(withoutScalpHair(cast.spec, !!catalogHair), params);
+        } else if (!isLookalike) {
           const { head3d: _head3d, ...portraitTraits } = cast.spec;
           try {
             prompt = `${await composeRemote(portraitTraits, params.shot, params.expression, params.artStyle)} ${composeEyeOpeningClause(portraitTraits)} ${composeLipClause(portraitTraits)}`.trim();
@@ -475,12 +512,27 @@ export async function runJob(id: string): Promise<void> {
           ? ` Use the second reference for compatible likeness cues. ${LOOKALIKE_PROFILES[params.lookalikeLevel].direction}`
           : '';
         const face = spec as FaceSpec;
-        const hairstyle = HAIRSTYLE_CATALOG.find((style) => style.id === face.hairStyle);
+        const hairstyle = !photoHair && !catalogHair && HAIRSTYLE_CATALOG.find((style) => style.id === face.hairStyle);
         const hair = hairstyle && ('description' in hairstyle
           ? `Requested hairstyle: ${hairstyle.label}. ${hairstyle.description}.`
           : `Requested hairstyle: ${hairstyle.label}.`);
-        const details = face.hairStyleDetails && `Hairstyle details: ${face.hairStyleDetails}.`;
+        const details = !photoHair && !catalogHair && face.hairStyleDetails && `Hairstyle details: ${face.hairStyleDetails}.`;
         prompt = [geometry + likeness, hair, details, prompt].filter(Boolean).join('\n\n');
+      }
+      if (photoHair) {
+        const reference = params.headModel ? 'second reference image' : 'reference image';
+        const scope = params.lookalikeLevel ? '' : ' Use the photo only for the hairstyle.';
+        prompt = `Keep the exact hairstyle from the ${reference}, including its cut, length, part, texture, arrangement, and hair color. This choice takes precedence over hairstyle cues in the description or 3D preview.${scope}\n\n${prompt}`;
+      }
+      if (catalogHair) {
+        prompt = [
+          'Explicit attribute overrides\n' +
+            requestedHairstylePrompt(catalogHair, catalogDetails),
+          prompt,
+        ].join('\n\n');
+      }
+      if (!animal && (referenceImage || extraReferenceImages?.length)) {
+        prompt = `${UPRIGHT_REFERENCE_PORTRAIT}\n\n${prompt}`;
       }
       if (!firstPrompt) firstPrompt = prompt;
       const r = await renderImage(

@@ -50,19 +50,32 @@ describe('look-alike levels', () => {
     }).success).toBe(false);
   });
 
-  it('keeps hairstyle and visible accessories from analysis in the render prompt', () => {
+  it('keeps hairstyle details from analysis and omits the photo accessories', () => {
     const input = facePhotoAnalysisInput('data:image/png;base64,AA==');
-    expect(input.attributes).toEqual(expect.arrayContaining(['hairStyleDetails', 'facialAccessories']));
+    expect(input.attributes).toEqual(expect.arrayContaining(['hairColor', 'hairStyleDetails', 'facialAccessories']));
     const spec = sanitizePhotoFaceSpec({
       hairStyle: 'bun',
+      hairColor: 'blonde',
+      irisColor: null,
       hairStyleDetails: 'High braided bun with a left-side part',
       facialAccessories: ['Gold hoop in each ear', 'Silver chain with a green pendant'],
     });
     const prompt = lookalikeStylingPrompt(spec);
     expect(prompt).toContain('High braided bun with a left-side part');
-    expect(prompt).toContain('Gold hoop in each ear; Silver chain with a green pendant');
+    expect(spec.hairColor).toBe('blonde');
+    expect(spec.irisColor).toBeUndefined();
+    expect(prompt).not.toMatch(/Gold hoop|Silver chain|Visible accessories/);
     expect(prompt).toContain('unless the user explicitly requests a change');
     expect(sanitizePhotoFaceSpec({ facialAccessories: [] })).toEqual({});
+  });
+
+  it('makes a center part visible and confines the catalog guide to hair', () => {
+    expect(requestedHairstylePrompt('center-part', undefined, true)).toContain(
+      'central scalp line aligned with the middle of the forehead'
+    );
+    expect(requestedHairstylePrompt('center-part', undefined, true)).toContain(
+      'The final reference image is the selected hairstyle guide'
+    );
   });
 
   it('sends more reference detail at higher levels without changing aspect ratio', async () => {

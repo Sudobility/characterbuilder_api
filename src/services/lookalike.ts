@@ -8,6 +8,13 @@ export const UPRIGHT_REFERENCE_PORTRAIT = [
   'Correct any tilt, turn, or pitch in the reference head and keep the camera level. Use each reference for its assigned facial features, likeness, or hairstyle while rendering the new pose.',
 ].join(' ');
 
+export const PORTRAIT_WARDROBE = [
+  'Required wardrobe: the only visible garment is a plain, solid medium-gray crew-neck top. Crop above the waist to show only that top.',
+  'Keep the neckline and both shoulders clear. Exclude jackets, undershirts, scarves, hats, bags, purses, backpacks, straps, lanyards, badges, logos, and handheld props.',
+  'Show the subject with bare eyes, face, ears, and neck. Remove eyeglasses of every kind, sunglasses, jewelry, facial piercings, and visible hair ornaments. Preserve the requested hairstyle itself.',
+  'Apply these requirements even when the reference images, hairstyle guide, description, or requested framing show or mention something else.',
+].join(' ');
+
 export async function resizeLookalikeReference(
   image: string,
   level: LookalikeLevel
@@ -39,20 +46,25 @@ export function lookalikeStylingPrompt(spec: FaceSpec, replaceHairstyle = false)
   ].filter(Boolean).join(', ');
   return [
     replaceHairstyle
-      ? 'Use the photo for the selected level of resemblance and visible accessories. Replace its hairstyle with the requested hairstyle.'
-      : 'Preserve reference styling at every resemblance level unless the user explicitly requests a change.',
+      ? 'Use the photo for facial resemblance only. Replace its hairstyle with the requested hairstyle.'
+      : 'Preserve the reference hairstyle unless the user explicitly requests a change.',
     hairstyle && 'Hairstyle: ' + hairstyle,
-    spec.facialAccessories?.length && 'Visible accessories: ' + spec.facialAccessories.join('; '),
-    'Keep the placement, shape, and colors of visible accessories within the requested framing. Keep the reference necklace visible at the collar when the framing allows.',
   ].filter(Boolean).join('\n');
 }
 
-export function requestedHairstylePrompt(style: HairStyle, details?: string): string {
+export function requestedHairstylePrompt(style: HairStyle, details?: string, hasGuide = false): string {
   const match = HAIRSTYLE_CATALOG.find(({ id }) => id === style);
+  const part = style === 'center-part'
+    ? 'Show a clearly visible central scalp line aligned with the middle of the forehead and running back from the hairline toward the crown. The hair falls to either side of that line.'
+    : style === 'side-part'
+      ? 'Show a clearly visible off-center scalp line with the hair swept across from one side.'
+      : '';
   return [
     `Required hairstyle: ${match?.label ?? style.replaceAll('-', ' ')}.`,
     match && 'description' in match ? `${match.description.replace(/\.$/, '')}.` : '',
+    part,
     details ? `Additional details: ${details}.` : '',
+    hasGuide && 'The final reference image is the selected hairstyle guide. Use it only for the part, cut, and arrangement.',
     'Use this hairstyle even if the references or other instructions show different hair. Keep the head in frame so the hairstyle is clearly recognizable.',
   ].filter(Boolean).join(' ');
 }

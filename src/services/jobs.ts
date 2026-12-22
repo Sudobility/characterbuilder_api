@@ -67,25 +67,29 @@ import {
   sheetEndpointName,
 } from './shapeshyft';
 import { getCharacter } from './characters';
+import { hairstyleGuide } from './hairstyle-guide';
 import {
+  PORTRAIT_WARDROBE,
   lookalikeStylingPrompt,
   requestedHairstylePrompt,
   resizeLookalikeReference,
   UPRIGHT_REFERENCE_PORTRAIT,
 } from './lookalike';
 
-function withoutScalpHair(spec: FaceSpec, keepColor = false): FaceSpec {
+function withoutHairstyle(spec: FaceSpec): FaceSpec {
   const {
-    hairTexture, hairColor, hairDensity, hairLength, hairStyle,
-    hairStyleDetails, strandThickness, hairline, balding, greying, ...face
+    hairTexture, hairDensity, hairLength, hairStyle,
+    hairStyleDetails, strandThickness, hairline, balding, ...face
   } = spec;
-  return keepColor ? { ...face, hairColor, greying } : face;
+  return face;
 }
 
 /** Transient reference images, keyed by job id (never persisted — see header). */
 const pendingReferenceImages = new Map<string, string>();
 /** Transient EXTRA reference images (e.g. clothing), keyed by job id. */
 const pendingExtraReferenceImages = new Map<string, string[]>();
+/** Supplied catalog tiles are transient, separate from likeness images. */
+const pendingHairstyleGuides = new Map<string, string>();
 
 /** The transient inputs for a sheet job (the resolved reference + stage input). */
 interface SheetJobData {
@@ -104,7 +108,8 @@ export type RenderFn = (
   prompt: string,
   referenceImage?: string,
   extraReferenceImages?: string[],
-  endpoint?: string
+  endpoint?: string,
+  hairstyleReference?: string
 ) => Promise<{ bytes: Uint8Array; mimeType: string }>;
 let renderImage: RenderFn = generateImage;
 export function setRenderImage(fn: RenderFn): void {
@@ -167,12 +172,13 @@ export async function enqueueGeneration(
     throw new HttpError(400, 'A reference hairstyle requires a human character');
   if (params.requestedHairstyle && kind !== 'human')
     throw new HttpError(400, 'A catalog hairstyle requires a human character');
-  const referenceImage = req.referenceImage && params.lookalikeLevel && !params.headModel
-    ? await resizeLookalikeReference(req.referenceImage, params.lookalikeLevel)
+  const resizeLevel = params.lookalikeLevel;
+  const referenceImage = req.referenceImage && resizeLevel && !params.headModel
+    ? await resizeLookalikeReference(req.referenceImage, resizeLevel)
     : req.referenceImage;
   const extraReferenceImages = req.referenceImages?.slice();
-  if (params.headModel && params.lookalikeLevel && extraReferenceImages?.[0])
-    extraReferenceImages[0] = await resizeLookalikeReference(extraReferenceImages[0], params.lookalikeLevel);
+  if (params.headModel && resizeLevel && extraReferenceImages?.[0])
+    extraReferenceImages[0] = await resizeLookalikeReference(extraReferenceImages[0], resizeLevel);
 
   // Reserve the full cost atomically against the entity (402 if short).
   const reserved = await reserveCredits(entityId, cost, `gen:${id}`);
@@ -227,6 +233,7 @@ export async function enqueueGeneration(
   if (referenceImage) pendingReferenceImages.set(id, referenceImage);
   if (extraReferenceImages?.length)
     pendingExtraReferenceImages.set(id, extraReferenceImages);
+  if (req.hairstyleReference) pendingHairstyleGuides.set(id, req.hairstyleReference);
   startNext(userId);
   return id;
 }
@@ -364,7 +371,8 @@ export async function runJob(id: string): Promise<void> {
   // species. Drives which caster / compose / image endpoint the loop below uses.
   const characterKind = (job.characterKind ?? 'human') as CharacterKind;
   const animal = isAnimalKind(characterKind);
-  const baseSpec = (job.spec ?? {}) as CharacterSpec;
+  const baseSpec = { ...((job.spec ?? {}) as CharacterSpec) };
+  if (!animal) delete (baseSpec as FaceSpec).facialAccessories;
   // Human: demographic fields (sex, ancestry, age, build) are often set in the
   // SPEC, not the demographics object; resolve the effective demographics the same
   // way the caster does so the sex/ancestry skew is applied. Animal casting steers
@@ -380,6 +388,8 @@ export async function runJob(id: string): Promise<void> {
   pendingReferenceImages.delete(id);
   const extraReferenceImages = pendingExtraReferenceImages.get(id);
   pendingExtraReferenceImages.delete(id);
+  const suppliedHairstyleGuide = pendingHairstyleGuides.get(id);
+  pendingHairstyleGuides.delete(id);
   const photoHair = params.preservePhotoHairstyle;
   // Older clients sent a chosen hairstyle only in FaceSpec. When a reference
   // competes with that value, honor it unless the caller asked to keep photo hair.
@@ -389,11 +399,17 @@ export async function runJob(id: string): Promise<void> {
   const catalogDetails = (baseSpec as FaceSpec).hairStyle === catalogHair
     ? (baseSpec as FaceSpec).hairStyleDetails
     : undefined;
+  const catalogGuide = catalogHair
+    ? await hairstyleGuide(catalogHair, (baseSpec as FaceSpec).sex, suppliedHairstyleGuide)
+    : undefined;
   const photoHairReference = params.headModel ? extraReferenceImages?.[0] : referenceImage;
   const referenceTraits = photoHair || catalogHair
-    ? withoutScalpHair(baseSpec as FaceSpec, !!catalogHair)
+    ? withoutHairstyle(baseSpec as FaceSpec)
     : baseSpec;
-  const userPrompt = (job.description ?? '').trim();
+  const userPrompt = (job.description ?? '').trim().replace(
+    'Keep the reference hairstyle and visible personal accessories, including earrings, glasses, piercings, and necklaces, unless my description or explicit edits request a change.',
+    'Keep the reference hairstyle unless my description or explicit edits request a change.'
+  );
   // A look-alike uses the uploaded photo and the uncast attribute draft.
   // Recognize older prompt wording so existing clients retain the same flow.
   const legacyLookalike = !!referenceImage &&
@@ -490,7 +506,7 @@ export async function runJob(id: string): Promise<void> {
         // back to the local deterministic composer if that endpoint is down.
         if ((photoHair || catalogHair) && !isLookalike) {
           // The selected hairstyle or reference image supplies the hair cues.
-          prompt = composePrompt(withoutScalpHair(cast.spec, !!catalogHair), params);
+          prompt = composePrompt(withoutHairstyle(cast.spec), params);
         } else if (!isLookalike) {
           const { head3d: _head3d, ...portraitTraits } = cast.spec;
           try {
@@ -522,24 +538,29 @@ export async function runJob(id: string): Promise<void> {
       if (photoHair) {
         const reference = params.headModel ? 'second reference image' : 'reference image';
         const scope = params.lookalikeLevel ? '' : ' Use the photo only for the hairstyle.';
-        prompt = `Keep the exact hairstyle from the ${reference}, including its cut, length, part, texture, arrangement, and hair color. This choice takes precedence over hairstyle cues in the description or 3D preview.${scope}\n\n${prompt}`;
+        prompt = `Keep the exact hairstyle from the ${reference}, including its cut, length, part, texture, and arrangement. This choice takes precedence over hairstyle cues in the description or 3D preview.${scope}\n\n${prompt}`;
       }
       if (catalogHair) {
         prompt = [
           'Explicit attribute overrides\n' +
-            requestedHairstylePrompt(catalogHair, catalogDetails),
+            requestedHairstylePrompt(catalogHair, catalogDetails, !!catalogGuide),
           prompt,
         ].join('\n\n');
       }
-      if (!animal && (referenceImage || extraReferenceImages?.length)) {
-        prompt = `${UPRIGHT_REFERENCE_PORTRAIT}\n\n${prompt}`;
+      if (!animal) {
+        prompt = [
+          (referenceImage || extraReferenceImages?.length || catalogGuide) && UPRIGHT_REFERENCE_PORTRAIT,
+          PORTRAIT_WARDROBE,
+          prompt,
+        ].filter(Boolean).join('\n\n');
       }
       if (!firstPrompt) firstPrompt = prompt;
       const r = await renderImage(
         prompt,
         referenceImage,
         extraReferenceImages,
-        animal ? animalImageEndpointName() : undefined
+        animal ? animalImageEndpointName() : undefined,
+        catalogGuide
       );
       const imageId = makeId('image', crypto.randomUUID().replace(/-/g, ''));
       const key = imageKey(userId, id, imageId);

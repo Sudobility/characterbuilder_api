@@ -1,0 +1,60 @@
+{
+  "endpoint_name": "character-analyze",
+  "http_method": "POST",
+  "model": "gpt-5.4-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "image",
+      "vocabulary"
+    ],
+    "properties": {
+      "image": {
+        "type": "string",
+        "description": "Headshot photo to analyze, as a data URL",
+        "contentMediaType": "image/*"
+      },
+      "attributes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The exact FaceSpec attribute keys to assess. Return only requested attributes that are clearly visible."
+      },
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of allowed enum values, including hairLength and hairStyle; any enum in spec must use these exact values"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "Optional hints: ancestry, subPopulation, sex, ageBand/ageYears, health, build"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "spec"
+    ],
+    "properties": {
+      "spec": {
+        "type": "object",
+        "properties": {
+          "hairStyleDetails": {
+            "type": "string",
+            "description": "Visible hairstyle silhouette, parting, fringe, braid or bun details."
+          },
+          "facialAccessories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each clearly visible accessory on the ears, face or neck, with color, shape and placement. Omit if none are visible."
+          }
+        },
+        "description": "Partial FaceSpec containing clearly visible requested attributes. Enum fields use the exact values in vocabulary. Omit uncertain values.",
+        "additionalProperties": true
+      }
+    }
+  }
+}

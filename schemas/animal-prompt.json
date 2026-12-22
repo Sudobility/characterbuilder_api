@@ -1,0 +1,62 @@
+{
+  "endpoint_name": "animal-prompt",
+  "http_method": "POST",
+  "model": "gpt-5-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "species",
+      "traits"
+    ],
+    "properties": {
+      "shot": {
+        "type": "string",
+        "description": "headshot | bust | three-quarter | full-length"
+      },
+      "traits": {
+        "type": "object",
+        "description": "A COMPLETE set of this animal's structured traits (trait key -> value), already cast by the system"
+      },
+      "species": {
+        "type": "string",
+        "description": "The animal species: dog, cat, mouse, rat, bird, snake, or 'other' for a free-form animal"
+      },
+      "artStyle": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "description": "Selected image style; use its name and description to set the render medium, palette, lighting and texture."
+      },
+      "expression": {
+        "type": "string",
+        "description": "The animal's expression, e.g. neutral | alert | happy | playful | fierce | gentle"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "prompt": {
+        "type": "string",
+        "description": "A vivid image-generation prompt describing this exact animal in the requested art style."
+      }
+    }
+  }
+}

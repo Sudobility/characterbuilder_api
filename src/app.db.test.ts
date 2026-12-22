@@ -57,16 +57,16 @@ const call = async (req: Request) => {
 };
 
 describe('characterbuilder_api app (db)', () => {
-  it.each(['request override', 'legacy FaceSpec'] as const)(
-    'passes the %s hairstyle through the worker even with a look-alike photo',
+  it.each(['request override', 'legacy FaceSpec', 'attributes only'] as const)(
+    'passes the %s hairstyle and hair-color attribute through the worker',
     async (source) => {
       if (!ready) return;
       const bytes = await sharp({
-        create: { width: 16, height: 16, channels: 3, background: 'white' },
+        create: { width: 16, height: 16, channels: 3, background: 'red' },
       }).png().toBuffer();
       const photo = 'data:image/png;base64,' + bytes.toString('base64');
       const render = vi.fn(async (
-        _prompt: string, _reference?: string, _extras?: string[]
+        _prompt: string, _reference?: string, _extras?: string[], _endpoint?: string, _guide?: string
       ) => ({ bytes, mimeType: 'image/png' }));
       const { setRenderImage, resetRenderImage } = await import('./services/jobs');
       setRenderImage(render);
@@ -75,37 +75,65 @@ describe('characterbuilder_api app (db)', () => {
           'content-type': 'application/json',
           authorization: 'Bearer dev:dbt-hair-overrides:hair@example.test',
         };
+        const explicit = source !== 'legacy FaceSpec';
+        const attributesOnly = source === 'attributes only';
         const response = await call(new Request('http://t/api/v1/generate', {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            spec: source === 'request override'
-              ? { sex: 'female', hairStyle: 'blunt-bob', hairStyleDetails: 'Straight chin-length blunt ends' }
+            spec: explicit
+              ? {
+                sex: 'female', hairStyle: 'blunt-bob', hairColor: 'blonde',
+                hairStyleDetails: 'Straight chin-length blunt ends',
+                facialAccessories: ['Large black frames', 'Gold hoops'],
+              }
               : { sex: 'female', hairStyle: 'saudi-bridal-updo' },
             params: {
-              lookalikeLevel: 'high',
-              ...(source === 'request override' && { requestedHairstyle: 'saudi-bridal-updo' }),
+              ...(!attributesOnly && { lookalikeLevel: 'high' }),
+              ...(explicit && { requestedHairstyle: 'center-part' }),
             },
-            referenceImage: photo,
+            ...(!attributesOnly && { referenceImage: photo }),
+            ...(explicit && { hairstyleReference: photo }),
           }),
         }));
         expect(response.status).toBe(200);
         const { id, params } = response.body?.data as { id: string; params: unknown };
-        if (source === 'request override') {
-          expect(params).toMatchObject({ requestedHairstyle: 'saudi-bridal-updo' });
+        if (explicit) {
+          expect(params).toMatchObject({ requestedHairstyle: 'center-part' });
         }
         await vi.waitFor(async () => {
           const poll = await call(new Request(`http://t/api/v1/generations/${id}`, { headers }));
           expect(poll.body?.data).toMatchObject({ status: 'succeeded' });
         }, { timeout: 5000 });
-        const [prompt, reference] = render.mock.calls[0]!;
+        const [prompt, reference, extras, , guide] = render.mock.calls[0]!;
         expect(prompt.startsWith('Required portrait pose:')).toBe(true);
         expect(prompt).toContain('the eyes on a level horizontal line');
-        expect(prompt).toContain('Explicit attribute overrides\nRequired hairstyle: Saudi bridal updo.');
-        expect(prompt).toContain('glossy side-swept waves and discreet pearl pins');
-        expect(prompt).toContain('Replace its hairstyle');
-        expect(prompt).not.toMatch(/blunt-bob|chin-length blunt ends/);
-        expect(reference).toMatch(/^data:image\/jpeg;base64,/);
+        expect(prompt).toContain(
+          explicit ? 'Explicit attribute overrides\nRequired hairstyle: Center part.'
+            : 'Explicit attribute overrides\nRequired hairstyle: Saudi bridal updo.'
+        );
+        if (explicit) {
+          expect(prompt).toContain('central scalp line aligned with the middle of the forehead');
+          expect(prompt).toContain('selected hairstyle guide');
+          expect(guide).toMatch(/^data:image\/jpeg;base64,/);
+          expect(extras).toBeUndefined();
+          const [red, green, blue] = await sharp(Buffer.from(guide!.split(',')[1]!, 'base64'))
+            .toColourspace('srgb').raw().toBuffer();
+          expect([red, green, blue]).toEqual([red, red, red]);
+          expect(prompt).toContain(attributesOnly ? 'blonde hair' : '"hairColor":"blonde"');
+          expect(prompt).not.toContain('Required hair color:');
+        }
+        expect(prompt).toContain('Remove eyeglasses of every kind');
+        expect(prompt).toContain('the only visible garment is a plain, solid medium-gray crew-neck top');
+        expect(prompt).toContain('bags, purses, backpacks, straps, lanyards');
+        if (attributesOnly) {
+          expect(reference).toBeUndefined();
+          expect(prompt).not.toContain('Selected look-alike level');
+        } else {
+          expect(prompt).toContain('Replace its hairstyle');
+          expect(reference).toMatch(/^data:image\/jpeg;base64,/);
+        }
+        expect(prompt).not.toMatch(/blunt-bob|chin-length blunt ends|Large black frames|Gold hoops/);
       } finally {
         resetRenderImage();
       }
@@ -134,6 +162,7 @@ describe('characterbuilder_api app (db)', () => {
           headers,
           body: JSON.stringify({
             params: { preservePhotoHairstyle: true, ...(headModel && { headModel: true }) },
+            description: 'The reference shows a black jacket with a backpack and a shoulder strap.',
             referenceImage: photo,
             ...(headModel && { referenceImages: [photo] }),
           }),
@@ -148,6 +177,9 @@ describe('characterbuilder_api app (db)', () => {
         expect(prompt.startsWith('Required portrait pose:')).toBe(true);
         expect(prompt).toContain('Correct any tilt, turn, or pitch in the reference head');
         expect(prompt).toContain(`Keep the exact hairstyle from the ${headModel ? 'second reference image' : 'reference image'}`);
+        expect(prompt).toContain('Remove eyeglasses of every kind');
+        expect(prompt.indexOf('Required wardrobe:')).toBeLessThan(prompt.indexOf('black jacket'));
+        expect(prompt).toContain('Crop above the waist to show only that top.');
         if (headModel) expect(prompt).toContain('Preserve its facial proportions');
       } finally {
         resetRenderImage();

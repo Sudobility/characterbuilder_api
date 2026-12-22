@@ -198,7 +198,8 @@ export async function generateImage(
   prompt: string,
   referenceImage?: string,
   extraReferenceImages?: string[],
-  endpoint?: string
+  endpoint?: string,
+  hairstyleReference?: string
 ): Promise<GeneratedBytes> {
   const base = getEnv('SHAPESHYFT_ENDPOINT_URL');
   const key = getEnv('SHAPESHYFT_API_KEY');
@@ -233,6 +234,7 @@ export async function generateImage(
         ...(extraReferenceImages?.length
           ? { referenceImages: extraReferenceImages }
           : {}),
+        ...(hairstyleReference ? { hairstyleReference } : {}),
       }),
       signal: controller.signal,
     });

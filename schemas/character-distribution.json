@@ -1,0 +1,34 @@
+{
+  "endpoint_name": "character-distribution",
+  "http_method": "POST",
+  "model": "gpt-5-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "demographics",
+      "vocabulary"
+    ],
+    "properties": {
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of its allowed string values"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "ancestry, subPopulation, sex, ageBand/ageYears, health, build"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "distributions"
+    ],
+    "properties": {
+      "distributions": {
+        "type": "object",
+        "description": "map of trait key -> { allowedValue: probability 0..1 }, summing to ~1 per trait; only traits this sub-population shifts"
+      }
+    }
+  }
+}

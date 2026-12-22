@@ -3,6 +3,7 @@ import {
   generateRequestSchema,
   generationParamsSchema,
   hairStyleSchema,
+  referenceImageSchema,
 } from '@sudobility/characterbuilder_types';
 
 // Extend both validation points. An older installed types package otherwise
@@ -14,7 +15,8 @@ export const portraitParamsSchema = generationParamsSchema.extend({
 
 export const portraitRequestSchema = generateRequestSchema.safeExtend({
   params: portraitParamsSchema.default(() => portraitParamsSchema.parse({})),
-}).superRefine(({ kind, params, referenceImage, referenceImages }, ctx) => {
+  hairstyleReference: referenceImageSchema.max(750_000).optional(),
+}).superRefine(({ kind, params, referenceImage, referenceImages, hairstyleReference }, ctx) => {
   if (params.preservePhotoHairstyle && (
     kind !== 'human' || !(params.headModel ? referenceImages?.length : referenceImage)
   )) {
@@ -29,6 +31,13 @@ export const portraitRequestSchema = generateRequestSchema.safeExtend({
       code: 'custom',
       path: ['params', 'requestedHairstyle'],
       message: 'Choose either a catalog hairstyle or the hairstyle from the photo',
+    });
+  }
+  if (hairstyleReference && !params.requestedHairstyle) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['hairstyleReference'],
+      message: 'A hairstyle guide requires an explicit catalog selection',
     });
   }
 });

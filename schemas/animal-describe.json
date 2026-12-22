@@ -1,0 +1,43 @@
+{
+  "endpoint_name": "animal-describe",
+  "http_method": "POST",
+  "model": "gpt-5-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "species",
+      "description",
+      "vocabulary"
+    ],
+    "properties": {
+      "species": {
+        "type": "string",
+        "description": "The animal species: dog, cat, mouse, rat, bird, snake, or 'other'"
+      },
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of allowed enum values for this species; any enum in spec must use these exact values"
+      },
+      "description": {
+        "type": "string",
+        "description": "Free-text description of the animal, as written by the user"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "Optional hints: breed, sex, ageStage, size"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "spec"
+    ],
+    "properties": {
+      "spec": {
+        "type": "object",
+        "description": "Partial animal spec: trait key -> value. For any trait present in `vocabulary`, the value must be one of its allowed strings. May also include free-form fields breedNote (string), distinguishingMark (string), extraNotes (string), and for the 'other' species animalName (string) and description (string). Include ONLY traits the description implies; omit everything else."
+      }
+    }
+  }
+}

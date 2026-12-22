@@ -1,0 +1,38 @@
+{
+  "endpoint_name": "character-describe",
+  "http_method": "POST",
+  "model": "gpt-5-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "description",
+      "vocabulary"
+    ],
+    "properties": {
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of allowed enum values, including hairLength and hairStyle; any enum in spec must use these exact values"
+      },
+      "description": {
+        "type": "string",
+        "description": "Free-text description of the character's face, head and hair, as written by the user"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "Optional hints: ancestry, subPopulation, sex, ageBand/ageYears, health, build"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "spec"
+    ],
+    "properties": {
+      "spec": {
+        "type": "object",
+        "description": "Partial FaceSpec: trait key -> value. For any trait present in `vocabulary`, the value must be one of its allowed strings. May also include free-form fields ageYears (integer 1-120), ancestryNote (string), distinguishingMark (string), extraNotes (string). Include ONLY traits the description implies; omit everything else."
+      }
+    }
+  }
+}

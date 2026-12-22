@@ -1,0 +1,1830 @@
+{
+  "endpoint_name": "character-analyze",
+  "http_method": "POST",
+  "model": "gpt-5.4-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "image",
+      "vocabulary"
+    ],
+    "properties": {
+      "image": {
+        "type": "string",
+        "description": "Headshot photo to analyze, as a data URL",
+        "contentMediaType": "image/*"
+      },
+      "attributes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The exact FaceSpec attribute keys to assess. Return only requested attributes that are clearly visible."
+      },
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of allowed enum values, including hairLength and hairStyle; any enum in spec must use these exact values"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "Optional hints: ancestry, subPopulation, sex, ageBand/ageYears, health, build"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "spec"
+    ],
+    "properties": {
+      "spec": {
+        "type": "object",
+        "properties": {
+          "sex": {
+            "enum": [
+              "female",
+              "male",
+              "androgynous",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "build": {
+            "enum": [
+              "slim",
+              "average",
+              "athletic",
+              "heavy",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "jowls": {
+            "enum": [
+              "none",
+              "slight",
+              "developed",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "teeth": {
+            "enum": [
+              "even",
+              "gapped",
+              "crowded",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "ageBand": {
+            "enum": [
+              "child",
+              "teen",
+              "twenties",
+              "thirties",
+              "forties",
+              "fifties",
+              "sixties",
+              "seventies-plus",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "balding": {
+            "enum": [
+              "none",
+              "temple-recession",
+              "crown-thinning",
+              "norwood-advanced",
+              "diffuse-thinning",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "dimples": {
+            "enum": [
+              "none",
+              "cheek",
+              "chin",
+              "both",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "earSize": {
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "earlobe": {
+            "enum": [
+              "attached",
+              "free",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "eyeSize": {
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "greying": {
+            "enum": [
+              "none",
+              "temples",
+              "salt-and-pepper",
+              "full",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lidType": {
+            "enum": [
+              "double",
+              "monolid",
+              "hooded",
+              "deep-set",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseTip": {
+            "enum": [
+              "pointed",
+              "rounded",
+              "bulbous",
+              "boxy",
+              "upturned",
+              "drooping",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "profile": {
+            "enum": [
+              "orthognathic",
+              "mild-prognathic",
+              "prognathic",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browArch": {
+            "enum": [
+              "flat",
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "earShape": {
+            "enum": [
+              "round",
+              "oval",
+              "square",
+              "pointed",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "eyeShape": {
+            "enum": [
+              "almond",
+              "round",
+              "upturned",
+              "downturned",
+              "hooded",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "glabella": {
+            "enum": [
+              "flat",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairline": {
+            "enum": [
+              "straight",
+              "rounded",
+              "widows-peak",
+              "m-shaped",
+              "receding",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "headSize": {
+            "enum": [
+              "small",
+              "average",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "jawAngle": {
+            "enum": [
+              "soft",
+              "moderate",
+              "sharp",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "jawWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lipRatio": {
+            "enum": [
+              "balanced",
+              "fuller-upper",
+              "fuller-lower",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseSize": {
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "nostrils": {
+            "enum": [
+              "narrow",
+              "medium",
+              "flared",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skinTone": {
+            "enum": [
+              "very-fair",
+              "fair",
+              "light",
+              "medium",
+              "tan",
+              "brown",
+              "dark-brown",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "asymmetry": {
+            "enum": [
+              "none",
+              "subtle",
+              "moderate",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "biteClass": {
+            "enum": [
+              "class-i",
+              "class-ii",
+              "class-iii",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browColor": {
+            "enum": [
+              "black",
+              "dark-brown",
+              "brown",
+              "light-brown",
+              "blonde",
+              "red",
+              "auburn",
+              "grey",
+              "white",
+              "salt-and-pepper",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browRidge": {
+            "enum": [
+              "flat",
+              "moderate",
+              "heavy",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browShape": {
+            "enum": [
+              "straight",
+              "curved",
+              "angled",
+              "rounded",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "chinCleft": {
+            "enum": [
+              "none",
+              "slight",
+              "pronounced",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "chinShape": {
+            "enum": [
+              "pointed",
+              "round",
+              "square",
+              "broad",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "columella": {
+            "enum": [
+              "retracted",
+              "neutral",
+              "hanging",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cupidsBow": {
+            "enum": [
+              "sharp",
+              "rounded",
+              "flat",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "faceShape": {
+            "enum": [
+              "oval",
+              "round",
+              "square",
+              "rectangular",
+              "heart",
+              "diamond",
+              "triangle",
+              "trapezoid",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairColor": {
+            "enum": [
+              "black",
+              "dark-brown",
+              "brown",
+              "light-brown",
+              "blonde",
+              "red",
+              "auburn",
+              "grey",
+              "white",
+              "salt-and-pepper",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "description": "Dominant visible scalp hair color. Check roots and the main lengths; select blonde when visibly light golden, sandy, or pale blonde. Do not infer from eyebrows, the reference background, or identity."
+          },
+          "hairStyle": {
+            "enum": [
+              "natural",
+              "side-part",
+              "center-part",
+              "slicked-back",
+              "tousled",
+              "layered",
+              "braids",
+              "locs",
+              "ponytail",
+              "bun",
+              "afro",
+              "undercut",
+              "bald",
+              "buzz-cut",
+              "crew-cut",
+              "low-taper",
+              "high-skin-fade",
+              "french-crop",
+              "pixie",
+              "bixie",
+              "blunt-bob",
+              "lob",
+              "asymmetric-bob",
+              "shag",
+              "wolf-cut",
+              "mullet",
+              "pompadour",
+              "quiff",
+              "side-swept-fringe",
+              "curtain-bangs",
+              "blunt-bangs",
+              "beach-waves",
+              "finger-waves",
+              "corkscrew-curls",
+              "short-coils",
+              "afro-puff",
+              "bantu-knots",
+              "cornrows",
+              "knotless-braids",
+              "fulani-braids",
+              "french-braid",
+              "dutch-braids",
+              "fishtail-braid",
+              "two-strand-twists",
+              "passion-twists",
+              "flat-twists",
+              "high-bun",
+              "space-buns",
+              "low-ponytail",
+              "bubble-ponytail",
+              "half-up",
+              "half-up-top-knot",
+              "french-twist",
+              "chignon",
+              "braided-crown",
+              "braided-bun",
+              "pomade-side-part",
+              "choppy-short",
+              "french-waves",
+              "low-tied-ponytail",
+              "flipped-lob",
+              "airy-curly-bob",
+              "large-layered-waves",
+              "wispy-ponytail",
+              "hime-cut",
+              "comma-fringe",
+              "see-through-bangs",
+              "gajra-bun",
+              "paranda-braid",
+              "xunpu-floral-bun",
+              "javanese-sanggul",
+              "mai-bay",
+              "mahadthai",
+              "ghana-feed-in-braids",
+              "shuku",
+              "albaso-braids",
+              "dominican-blowout",
+              "tlacoyales",
+              "palenque-patterned-braids",
+              "corte-do-jaca",
+              "360-waves",
+              "freeform-locs",
+              "french-bob",
+              "italian-bob",
+              "flamenco-bun",
+              "uzbek-many-braids",
+              "russian-single-plait",
+              "scandi-sleek-bun",
+              "tikitiki",
+              "chelsea-blowout",
+              "greek-braided-updo",
+              "chonmage",
+              "amazigh-finial-braid",
+              "maasai-ochre-braids",
+              "hockey-flow",
+              "emirati-aqs",
+              "saudi-bridal-updo",
+              "australian-curly-mullet",
+              "egyptian-braided-wig",
+              "adonko-weave",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "irisColor": {
+            "enum": [
+              "dark-brown",
+              "brown",
+              "amber",
+              "hazel",
+              "green",
+              "grey",
+              "blue",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "jawLength": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lidCrease": {
+            "enum": [
+              "none",
+              "single",
+              "double",
+              "triple",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "nasalRoot": {
+            "enum": [
+              "shallow",
+              "medium",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skinMarks": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "enum": [
+                "freckles",
+                "moles",
+                "beauty-mark",
+                "birthmark",
+                "age-spots",
+                "scars",
+                "acne-scarring",
+                "dimples",
+                "rosacea",
+                "visible-capillaries"
+              ],
+              "type": "string"
+            },
+            "default": null,
+            "maxItems": 10
+          },
+          "toothShow": {
+            "enum": [
+              "none",
+              "slight",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "toothSize": {
+            "enum": [
+              "small",
+              "medium",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "adamsApple": {
+            "enum": [
+              "flat",
+              "slight",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "chinHeight": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "extraNotes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "maxLength": 2000
+          },
+          "eyeSpacing": {
+            "enum": [
+              "close-set",
+              "average",
+              "wide-set",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "facialHair": {
+            "enum": [
+              "clean-shaven",
+              "stubble",
+              "moustache",
+              "goatee",
+              "short-beard",
+              "full-beard",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "gumDisplay": {
+            "enum": [
+              "low",
+              "normal",
+              "gummy",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairLength": {
+            "enum": [
+              "very-short",
+              "short",
+              "medium",
+              "long",
+              "very-long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lashLength": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "limbalRing": {
+            "enum": [
+              "faint",
+              "medium",
+              "strong",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "mouthWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "nasalIndex": {
+            "enum": [
+              "leptorrhine",
+              "mesorrhine",
+              "platyrrhine",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseBridge": {
+            "enum": [
+              "straight",
+              "convex",
+              "concave",
+              "humped",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseLength": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "tearTrough": {
+            "enum": [
+              "smooth",
+              "hollow",
+              "puffy",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "teethColor": {
+            "enum": [
+              "bright",
+              "natural",
+              "yellowed",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browDensity": {
+            "enum": [
+              "sparse",
+              "medium",
+              "full",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "canthalTilt": {
+            "enum": [
+              "negative",
+              "neutral",
+              "positive",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairDensity": {
+            "enum": [
+              "thin",
+              "medium",
+              "thick",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairTexture": {
+            "enum": [
+              "straight",
+              "wavy",
+              "curly",
+              "coily",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lashDensity": {
+            "enum": [
+              "sparse",
+              "medium",
+              "dense",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lipFullness": {
+            "enum": [
+              "thin",
+              "medium",
+              "full",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "scleralShow": {
+            "enum": [
+              "none",
+              "lower",
+              "upper-and-lower",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skinSurface": {
+            "enum": [
+              "matte",
+              "normal",
+              "oily",
+              "dry",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skinTexture": {
+            "enum": [
+              "smooth",
+              "normal",
+              "coarse",
+              "porous",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skullHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "tall",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cranialShape": {
+            "enum": [
+              "dolichocephalic",
+              "mesocephalic",
+              "brachycephalic",
+              "hyperbrachycephalic",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "mouthCorners": {
+            "enum": [
+              "downturned",
+              "neutral",
+              "upturned",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "orbitalDepth": {
+            "enum": [
+              "shallow",
+              "average",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "pigmentation": {
+            "enum": [
+              "even",
+              "freckled",
+              "vitiligo",
+              "melasma",
+              "uneven",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "restingMouth": {
+            "enum": [
+              "closed",
+              "slightly-parted",
+              "open",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "wrinkleAreas": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "enum": [
+                "forehead",
+                "glabella",
+                "crows-feet",
+                "nasolabial",
+                "marionette",
+                "under-eye",
+                "neck"
+              ],
+              "type": "string"
+            },
+            "default": null,
+            "maxItems": 7
+          },
+          "wrinkleLevel": {
+            "enum": [
+              "none",
+              "fine-lines",
+              "moderate",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "alarBaseWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "browThickness": {
+            "enum": [
+              "thin",
+              "medium",
+              "thick",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cheekFullness": {
+            "enum": [
+              "gaunt",
+              "flat",
+              "full",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "dominantThird": {
+            "enum": [
+              "upper",
+              "middle",
+              "lower",
+              "balanced",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "earProtrusion": {
+            "enum": [
+              "flat",
+              "moderate",
+              "protruding",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "foreheadSlope": {
+            "enum": [
+              "vertical",
+              "slight",
+              "sloping",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "heterochromia": {
+            "enum": [
+              "none",
+              "partial",
+              "complete",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "jawDefinition": {
+            "enum": [
+              "soft",
+              "defined",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lidFoldHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "lipProjection": {
+            "enum": [
+              "flat",
+              "medium",
+              "protruding",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "midfaceLength": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "neckThickness": {
+            "enum": [
+              "slender",
+              "average",
+              "thick",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "philtrumDepth": {
+            "enum": [
+              "shallow",
+              "medium",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "skinUndertone": {
+            "enum": [
+              "cool",
+              "neutral",
+              "warm",
+              "olive",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "temporalWidth": {
+            "enum": [
+              "narrow",
+              "average",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cheekboneWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "chinProjection": {
+            "enum": [
+              "receding",
+              "neutral",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "epicanthicFold": {
+            "enum": [
+              "none",
+              "slight",
+              "pronounced",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "foreheadHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "tall",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "frontalBossing": {
+            "enum": [
+              "flat",
+              "slight",
+              "rounded",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "nasolabialFold": {
+            "enum": [
+              "faint",
+              "moderate",
+              "deep",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "philtrumLength": {
+            "enum": [
+              "short",
+              "medium",
+              "long",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "poreVisibility": {
+            "enum": [
+              "fine",
+              "moderate",
+              "large",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "submalarHollow": {
+            "enum": [
+              "filled",
+              "moderate",
+              "hollow",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "cheekboneHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "darwinsTubercle": {
+            "enum": [
+              "absent",
+              "present",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "facialHairColor": {
+            "enum": [
+              "black",
+              "dark-brown",
+              "brown",
+              "light-brown",
+              "blonde",
+              "red",
+              "auburn",
+              "grey",
+              "white",
+              "salt-and-pepper",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "foreheadBreadth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "broad",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseBridgeWidth": {
+            "enum": [
+              "narrow",
+              "medium",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseTipRotation": {
+            "enum": [
+              "upturned",
+              "neutral",
+              "downturned",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "strandThickness": {
+            "enum": [
+              "fine",
+              "medium",
+              "coarse",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "vermilionHeight": {
+            "enum": [
+              "thin",
+              "medium",
+              "tall",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "asymmetryFeature": {
+            "enum": [
+              "eyes",
+              "brows",
+              "nose",
+              "mouth",
+              "jaw",
+              "ears",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "facialProportion": {
+            "enum": [
+              "euryprosopic",
+              "mesoprosopic",
+              "leptoprosopic",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "hairStyleDetails": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "description": "Visible hairstyle silhouette, parting, fringe, braid or bun details."
+          },
+          "noseBridgeHeight": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "facialAccessories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "default": null,
+            "description": "Each clearly visible accessory on the ears, face or neck, with color, shape and placement. Omit if none are visible."
+          },
+          "facialHairDensity": {
+            "enum": [
+              "patchy",
+              "medium",
+              "full",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "interBrowDistance": {
+            "enum": [
+              "unibrow",
+              "narrow",
+              "average",
+              "wide",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "midfaceProjection": {
+            "enum": [
+              "flat",
+              "medium",
+              "forward",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "noseTipProjection": {
+            "enum": [
+              "shallow",
+              "medium",
+              "projecting",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "submentalFullness": {
+            "enum": [
+              "clean",
+              "slight",
+              "double-chin",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "distinguishingMark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null,
+            "maxLength": 300
+          },
+          "cheekboneProjection": {
+            "enum": [
+              "flat",
+              "moderate",
+              "prominent",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "eyeOpeningRatioPercent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "default": null,
+            "maximum": 55,
+            "minimum": 18
+          }
+        },
+        "description": "Partial FaceSpec containing clearly visible requested attributes. Enum fields use the exact values in vocabulary. Omit uncertain values.",
+        "additionalProperties": false
+      }
+    }
+  }
+}

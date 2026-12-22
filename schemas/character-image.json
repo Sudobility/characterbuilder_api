@@ -1,0 +1,22 @@
+{
+  "endpoint_name": "character-image",
+  "http_method": "POST",
+  "model": "gpt-image-2.5-sunburst",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "prompt": {
+        "type": "string",
+        "description": "The fully composed character image prompt"
+      },
+      "referenceImage": {
+        "type": "string",
+        "description": "Optional reference image as a data:image/...;base64 URL, used to preserve likeness"
+      }
+    }
+  },
+  "output_schema": null
+}

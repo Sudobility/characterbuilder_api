@@ -1,0 +1,44 @@
+{
+  "endpoint_name": "animal-analyze",
+  "http_method": "POST",
+  "model": "gpt-5-mini",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "species",
+      "image",
+      "vocabulary"
+    ],
+    "properties": {
+      "image": {
+        "type": "string",
+        "description": "Photo of the animal to analyze, as a data URL",
+        "contentMediaType": "image/*"
+      },
+      "species": {
+        "type": "string",
+        "description": "The animal species: dog, cat, mouse, rat, bird, snake, or 'other'"
+      },
+      "vocabulary": {
+        "type": "object",
+        "description": "map of trait key -> array of allowed enum values for this species; any enum in spec must use these exact values"
+      },
+      "demographics": {
+        "type": "object",
+        "description": "Optional hints: breed, sex, ageStage, size"
+      }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "spec"
+    ],
+    "properties": {
+      "spec": {
+        "type": "object",
+        "description": "Partial animal spec read from the photo: trait key -> value. For any trait present in `vocabulary`, the value must be one of its allowed strings. May also include free-form breedNote (string), distinguishingMark (string), extraNotes (string), and for the 'other' species animalName (string). Include ONLY traits the photo clearly shows."
+      }
+    }
+  }
+}

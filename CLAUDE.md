@@ -28,6 +28,7 @@ Private package, BUSL-1.1 (container image only — never `npm publish`).
 - Credits go through `services/credits.ts` only (the single cached `ConsumablesHelper`).
 - Prompts are composed with `composePrompt` from the types package (same text as the frontend); the runner prefers a remote LLM compose and falls back to `composePrompt`.
 - Keep `schema.ts` and the `initDatabase()` DDL in lockstep; migrations are forward-only ALTERs.
+- When you change a ShapeShyft endpoint's payload (input) or response (output) structure, save the latest structures to `schemas/<endpoint-name>.json` (`endpoint_name`, `http_method`, `model`, `input_schema`, `output_schema`; see `schemas/README.md`) in the same change, so the snapshot always matches the live endpoint.
 
 ## Generation is ASYNC (not synchronous — this changed)
 - A `generations` row IS the job: `status` = pending → running → succeeded|failed.

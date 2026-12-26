@@ -5,6 +5,7 @@
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { runEntityMigration } from '@sudobility/entity_service';
+import { createPgOAuthStore, postgresJsRunner } from '@sudobility/mcp_service';
 import * as schema from './schema';
 import { getEnv, getRequiredEnv } from '../lib/env-helper';
 
@@ -265,4 +266,9 @@ export async function initDatabase(): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS characters_entity_idx ON characters (entity_id, updated_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS generations_entity_idx ON generations (entity_id, created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS generation_images_entity_idx ON generation_images (entity_id)`;
+  // OAuth state for the MCP server (`mcp_oauth_clients`, `mcp_oauth_requests`,
+  // `mcp_oauth_tokens`). The DDL is owned by @sudobility/mcp_service and is
+  // idempotent; the tables are read only through its store (src/mcp/index.ts),
+  // so they have no Drizzle definition in schema.ts.
+  await createPgOAuthStore({ run: postgresJsRunner(sql) }).init();
 }

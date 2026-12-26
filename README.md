@@ -70,6 +70,17 @@ Authenticated (signed-in user):
 - `POST /consumables/purchase` — confirm + verify a RevenueCat purchase, then credit.
 - `POST /consumables/dev-topup` — grant test credits (disabled in production unless `AUTH_TEST_MODE=1`).
 
+## MCP server
+
+The API serves its own MCP server at `/mcp` (`@sudobility/mcp_service`): one
+tool per route, each calling the route in-process as the caller. MCP clients
+sign in through OAuth (approved on the web app's `/oauth/authorize` page) or
+send an entity API key (`Authorization: Bearer cbuilder_...`). `GET /mcp/info`
+describes the server and `GET /mcp/plugin.zip` is a Claude plugin with the
+skills in `skills/` and an MCP config. Set `API_URL` to the API's public origin
+in production. See "MCP server" in `CLAUDE.md` for the rule that keeps the tools
+in step with the routes.
+
 ## How generation works
 
 `/generate` and `/generate/sheet` are **asynchronous**. A `generations` row *is*

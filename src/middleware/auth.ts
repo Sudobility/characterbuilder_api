@@ -5,12 +5,16 @@
  *     membership/credit management. music_api parity.
  *  2. Dev bypass (AUTH_TEST_MODE=1): `Bearer dev:<uid>:<email>` authenticates as that user.
  *  3. Firebase ID token via @sudobility/auth_service (needs FIREBASE_* env; else 401).
+ *     The same path accepts the MCP server's access tokens (`mcpat_...`), which
+ *     resolve to the user who approved the connection (see `verifyIdToken`).
  */
 import type { Context, Next } from 'hono';
 import { errorResponse } from '@sudobility/types';
 import { getEnvList, isTestMode } from '../lib/env-helper';
 import { isFirebaseConfigured } from '../lib/config';
 import { verifyFirebaseToken } from '../services/firebase';
+import { parseDevToken } from '../lib/dev-token';
+import { mcp } from '../mcp';
 import { entityHelpers, resolveEntity } from '../services/entities';
 
 export interface UserPrincipal {
@@ -62,19 +66,27 @@ export function isSiteAdminEmail(email: string | null | undefined): boolean {
     .some((a) => a.toLowerCase() === e);
 }
 
-/** Parses `dev:<uid>:<email>`; returns null when the token is not of that form. */
-export function parseDevToken(
-  token: string
-): { uid: string; email: string } | null {
-  if (!token.startsWith('dev:')) return null;
-  const rest = token.slice(4);
-  const i = rest.indexOf(':');
-  if (i <= 0) return null;
-  const uid = rest.slice(0, i);
-  const email = rest.slice(i + 1);
-  if (!uid || !email) return null;
-  return { uid, email };
+export { parseDevToken };
+
+class TokenRefused extends Error {
+  constructor(readonly reason: 'unavailable' | 'anonymous') {
+    super(reason);
+  }
 }
+
+/**
+ * The one place route auth verifies an ID token. Wrapped so it also accepts the
+ * MCP server's access tokens, resolved to the user who approved the connection:
+ * MCP tools reach the routes carrying one. (The approval endpoint itself uses
+ * the unwrapped `verifyLoginToken` in `mcp/index.ts`.) The wrapper sits outside
+ * the Firebase verifier's cache, so a revoked MCP token is not kept alive by it.
+ */
+const verifyIdToken = mcp.wrapVerifyIdToken(async (token: string) => {
+  if (!isFirebaseConfigured()) throw new TokenRefused('unavailable');
+  const { decoded, anonymous } = await verifyFirebaseToken(token);
+  if (anonymous) throw new TokenRefused('anonymous');
+  return decoded;
+});
 
 export type TokenResult =
   | { ok: true; principal: Principal }
@@ -95,10 +107,8 @@ export async function resolveToken(token: string): Promise<TokenResult> {
       },
     };
   }
-  if (!isFirebaseConfigured()) return { ok: false, reason: 'unavailable' };
   try {
-    const { decoded, anonymous } = await verifyFirebaseToken(token);
-    if (anonymous) return { ok: false, reason: 'anonymous' };
+    const decoded = await verifyIdToken(token);
     return {
       ok: true,
       principal: {
@@ -110,8 +120,11 @@ export async function resolveToken(token: string): Promise<TokenResult> {
         emailVerified: decoded.email_verified === true,
       },
     };
-  } catch {
-    return { ok: false, reason: 'invalid' };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof TokenRefused ? error.reason : 'invalid',
+    };
   }
 }
 

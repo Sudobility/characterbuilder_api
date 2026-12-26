@@ -16,6 +16,7 @@ export default defineConfig({
         inline: [
           /@sudobility\/consumables_service/,
           /@sudobility\/entity_service/,
+          /@sudobility\/mcp_service/,
         ],
       },
     },

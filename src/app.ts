@@ -14,6 +14,7 @@ import { HttpError } from './lib/errors';
 import { healthData } from './lib/health';
 import { requestId, requestLogger } from './middleware/request';
 import routes from './routes';
+import { mcp, setMcpAppFetch } from './mcp';
 
 export function allowedOrigins(): string[] {
   const list = getEnvList('CORS_ORIGINS');
@@ -33,16 +34,21 @@ export const app = new Hono();
 app.use('*', requestId);
 app.use('*', requestLogger);
 app.use('*', secureHeaders());
-app.use(
-  '*',
-  cors({
-    origin: corsOrigin,
-    allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'X-Client', 'X-Entity-Id'],
-    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    exposeHeaders: ['X-Request-Id'],
-    maxAge: 600,
-  })
-);
+const apiCors = cors({
+  origin: corsOrigin,
+  allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', 'X-Client', 'X-Entity-Id'],
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  exposeHeaders: ['X-Request-Id'],
+  maxAge: 600,
+});
+/**
+ * The MCP server's own paths answer any origin (MCP clients run anywhere) and
+ * set their own CORS headers, so the app-origin allowlist must not handle them:
+ * it would answer their preflight first, without an allowed origin.
+ */
+export const isMcpPath = (path: string): boolean =>
+  /^\/(mcp|oauth|\.well-known\/oauth-[^/]+)(\/|$)/.test(path);
+app.use('*', (c, next) => (isMcpPath(c.req.path) ? next() : apiCors(c, next)));
 
 const appVersion = (): string => getEnv('APP_VERSION') ?? '';
 app.get('/', (c) =>
@@ -59,6 +65,11 @@ app.get('/health', (c) =>
 );
 app.get('/health/ready', (c) => c.json(successResponse(healthData())));
 app.route('/api/v1', routes);
+
+// The MCP server: /mcp, its OAuth endpoints, and the plugin download. Its tools
+// call back into this same app.
+app.route('/', mcp.router);
+setMcpAppFetch((request, ...rest) => app.fetch(request, ...rest));
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {

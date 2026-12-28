@@ -8,7 +8,7 @@
         "@hono/zod-validator": "~0.7.6",
         "@sudobility/auth_service": "^1.1.37",
         "@sudobility/characterbuilder_types": "^0.1.25",
-        "@sudobility/consumables_service": "^0.1.24",
+        "@sudobility/consumables_service": "^0.1.25",
         "@sudobility/entity_service": "^1.0.57",
         "@sudobility/mcp_service": "^0.1.0",
         "@sudobility/resources_service": "^0.1.6",
@@ -191,7 +191,7 @@
 
     "@sudobility/characterbuilder_types": ["@sudobility/characterbuilder_types@0.1.25", "https://npm.pkg.github.com/download/@sudobility/characterbuilder_types/0.1.25/6202257752d5d91046cf59a72c31e713849592d2", { "dependencies": { "@sudobility/types": "^1.11.3", "zod": "~4.6.5" } }, "sha512-NuU/a1t6hEhmtvWWG4mpj70bOI7ZftTj9xhUp7NgRnQckPGemvq9cOrX1m7CZySCyHuHiJpOfmF3tx3fa5eQuw=="],
 
-    "@sudobility/consumables_service": ["@sudobility/consumables_service@0.1.24", "https://npm.pkg.github.com/download/@sudobility/consumables_service/0.1.24/b2579039cdee0f931f74e63d088281607c4567c7", { "peerDependencies": { "@sudobility/types": "^1.11.3", "drizzle-orm": ">=0.44.0" } }, "sha512-Rqa03etiTOuO6ycBSkX2SHAV7/2gz2AZW9LNPAlu3W3Lq1vfbDqzp7XyHO7J80jLjBlNMBb4Z79i5CQPS0233w=="],
+    "@sudobility/consumables_service": ["@sudobility/consumables_service@0.1.25", "https://npm.pkg.github.com/download/@sudobility/consumables_service/0.1.25/5c25d25aff3a4f6cb3a12b0a2b58a207190ceeb7", { "peerDependencies": { "@sudobility/types": "^1.11.3", "drizzle-orm": ">=0.44.0" } }, "sha512-huXI7675yjnOwgw2o3NTDN59ZhiwKvv/1eB//a01u1XN0mBxjOeBMlT2YI61IND9Mr7Sw4a6kZRlj83Wo8QADA=="],
 
     "@sudobility/entity_service": ["@sudobility/entity_service@1.0.57", "https://npm.pkg.github.com/download/@sudobility/entity_service/1.0.57/162213b7bf21fdbb2c4a2bf29cb052534351ef1c", { "peerDependencies": { "@sudobility/types": "^1.11.3", "drizzle-orm": "^0.45.0", "hono": "^4.0.0" } }, "sha512-Adq/2oeXUCuYZ16ww3zCUjfSBe0gDxIe7Y885j+eFhJqngeKrp2z4L90VvRLX9aarI2gJD/NAlm/pgXxqv1ZvQ=="],
 

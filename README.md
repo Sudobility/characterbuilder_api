@@ -56,7 +56,11 @@ Public (no auth):
 
 Authenticated (signed-in user):
 - `GET  /me` — profile; upserts the user row.
-- `GET/POST /characters`, `GET/PATCH/DELETE /characters/:id` — FaceSpec CRUD (cursor-paginated).
+- `GET/POST /characters`, `GET/PATCH/DELETE /characters/:id` — Character CRUD (cursor-paginated).
+  Creating a character requires `height`, for example `{"unit":"cm","value":170}`
+  or `{"unit":"in","value":67.25}`. Measure humans standing without shoes and
+  animals sitting. Use positive whole centimetres or total inches in quarter-inch
+  increments. Older characters return `null` until a height is supplied via PATCH.
 - `GET  /characters/:id/images`, `PATCH|DELETE /characters/:id/images/:imageId` — a character's headshots (1:M).
 - `POST /compose` — the prompt a spec+params would produce (no credits).
 - `POST /distributions` — demographics → per-trait probability maps (pure compute, no credits).

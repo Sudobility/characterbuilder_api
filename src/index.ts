@@ -5,6 +5,7 @@ import { getEnv } from './lib/env-helper';
 import { log } from './lib/log';
 import { initDatabase, closeDatabase } from './db';
 import { shapeShyftConfigured } from './lib/env-helper';
+import { recoverStudio } from './services/studio';
 import { recoverOrphanedJobs } from './services/jobs';
 
 const problems = bootProblems();
@@ -36,6 +37,7 @@ if (getEnv('SKIP_DB_INIT', '0') !== '1') {
   // Fail jobs orphaned by a previous crash and resume any stranded queue.
   try {
     await recoverOrphanedJobs();
+    await recoverStudio();
   } catch (err) {
     log('error', 'job recovery failed', { error: String(err) });
   }

@@ -1,0 +1,28 @@
+{
+  "endpoint_name": "character-upscale",
+  "display_name": "Character sheet enlargement",
+  "model": "gpt-image-2.5-sunburst",
+  "instructions": "Act as a conservative super-resolution image editor. Reproduce the supplied frame at the highest supported resolution, retaining exact framing, geometry, identity, pose, garment design and background. Only restore fine texture. Never crop, restyle or add objects. Return one PNG.",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "prompt",
+      "referenceImage"
+    ],
+    "properties": {
+      "prompt": {
+        "type": "string"
+      },
+      "referenceImage": {
+        "type": "string",
+        "contentMediaType": "image/*",
+        "description": "Base64 data URL for the reference image."
+      }
+    }
+  },
+  "expects_media_output": {
+    "image": true
+  },
+  "output_media_format": "base64",
+  "http_method": "POST"
+}

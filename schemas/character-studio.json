@@ -1,0 +1,27 @@
+{
+  "endpoint_name": "character-studio",
+  "display_name": "Character studio rendering",
+  "model": "gpt-image-2.5-sunburst",
+  "instructions": "Render the requested single frame at the highest supported native detail, in PNG. Obey the requested view direction and framing. Product images isolate one garment with no wearer. A reference board supplies identity and separate garment examples, never reproduce the board itself. When rendering a dressed character include exactly the selected items. Do not invent additional accessories, layers or props. Use a pure white background. Never render explicit nudity or sexualize minors.",
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "prompt"
+    ],
+    "properties": {
+      "prompt": {
+        "type": "string"
+      },
+      "referenceImage": {
+        "type": "string",
+        "contentMediaType": "image/*",
+        "description": "Base64 data URL for the reference image."
+      }
+    }
+  },
+  "expects_media_output": {
+    "image": true
+  },
+  "output_media_format": "base64",
+  "http_method": "POST"
+}

@@ -32,6 +32,9 @@ import {
   composeLipClause,
   composeEyeOpeningClause,
   generationParamsSchema,
+  formatHeight,
+  heightLabel,
+  type CharacterHeight,
   hashSeed,
   isAnimalKind,
   makeId,
@@ -93,6 +96,7 @@ const pendingHairstyleGuides = new Map<string, string>();
 
 /** The transient inputs for a sheet job (the resolved reference + stage input). */
 interface SheetJobData {
+  characterKind?: string;
   kind: SheetKind;
   /** The resolved `data:` reference image (from the selected image or an upload). */
   referenceImage: string;
@@ -132,12 +136,12 @@ const imageKey = (userId: string, generationId: string, imageId: string) =>
 async function resolveBaseSpec(
   entityId: string,
   req: { characterId?: string; spec?: CharacterSpec; kind?: string }
-): Promise<{ spec: CharacterSpec; characterId: string | null; kind: string }> {
+): Promise<{ spec: CharacterSpec; characterId: string | null; kind: string; upright?: boolean; height?: CharacterHeight | null }> {
   // A saved character's own kind is authoritative; an inline request uses its kind.
   if (req.spec) {
     if (req.characterId) {
       const character = await getCharacter(entityId, req.characterId);
-      return { spec: req.spec, characterId: character.id, kind: character.kind };
+      return { spec: req.spec, height: character.height, upright: character.upright, characterId: character.id, kind: character.kind };
     }
     return { spec: req.spec, characterId: null, kind: req.kind ?? 'human' };
   }
@@ -145,6 +149,7 @@ async function resolveBaseSpec(
     const character = await getCharacter(entityId, req.characterId);
     return {
       spec: character.spec,
+      height: character.height, upright: character.upright,
       characterId: character.id,
       kind: character.kind,
     };
@@ -165,7 +170,10 @@ export async function enqueueGeneration(
   const cost = params.count;
 
   const id = makeId('generation', crypto.randomUUID().replace(/-/g, ''));
-  const { spec, characterId, kind } = await resolveBaseSpec(entityId, req);
+  const { spec, characterId, kind, height, upright } = await resolveBaseSpec(entityId, req);
+  const description = height && params.shot === 'full-length'
+    ? [req.description, `${heightLabel(upright ? "human" : kind)}: ${formatHeight(height)}.`].filter(Boolean).join(' ')
+    : req.description;
   if (params.headModel && kind !== 'human')
     throw new HttpError(400, 'A 3D head reference requires a human character');
   if (params.preservePhotoHairstyle && kind !== 'human')
@@ -204,7 +212,7 @@ export async function enqueueGeneration(
         spec,
         demographics: req.demographics ?? null,
         prompt: null,
-        description: req.description ?? null,
+        description: description ?? null,
         imageNote: characterId ? req.imageNote ?? null : null,
         params,
         status: 'pending',
@@ -641,6 +649,7 @@ async function runSheetJob(job: typeof generations.$inferSelect): Promise<void> 
     prompt = composeSheetPrompt(kind, {
       traits: data.traits,
       body: data.body,
+      characterKind: data.characterKind,
       wardrobe: data.wardrobe,
     });
     const images = await generateSheet(prompt, data.referenceImage, sheetEndpointName(kind));

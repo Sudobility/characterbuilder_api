@@ -1,5 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import { app } from './app';
+import { composeSheetPrompt } from './services/shapeshyft';
+
+describe('body sheet height', () => {
+  it('preserves barefoot height and legacy metric requests', () => {
+    expect(composeSheetPrompt('body-sheet', { body: { heightCm: 171 } }))
+      .toContain('Standing height without shoes: 171 cm');
+    expect(composeSheetPrompt('body-sheet', { body: { height: { unit: 'in', value: 67.25 } } }))
+      .toContain('Standing height without shoes: 5 ft 7.25 in');
+  });
+
+  it('uses sitting height for animals', () => {
+    const prompt = composeSheetPrompt('body-sheet', {
+      characterKind: 'dog', body: { height: { unit: 'cm', value: 46 } },
+    });
+    expect(prompt).toContain('Sitting height: 46 cm');
+    expect(prompt).not.toContain('standing');
+  });
+});
 
 const call = async (req: Request) => {
   const res = await app.fetch(req);

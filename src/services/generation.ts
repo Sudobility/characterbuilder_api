@@ -228,7 +228,7 @@ export async function createSheet(
 
   // Validate the owning character (if any) before spending credits — throws
   // CHARACTER_NOT_FOUND for a missing or someone else's character.
-  if (req.characterId) await getCharacter(entityId, req.characterId);
+  const owner = req.characterId ? await getCharacter(entityId, req.characterId) : undefined;
 
   let referenceImage: string;
 
@@ -256,7 +256,10 @@ export async function createSheet(
     const id = await enqueueSheet(entityId, userId, req, {
       kind: 'body-sheet',
       referenceImage,
-      body: req.body,
+      characterKind: owner?.upright ? 'human' : owner?.kind,
+      body: owner?.height && !req.body?.heightCm && !req.body?.height
+        ? { ...req.body, height: owner.height }
+        : req.body,
     });
     return await loadGeneration(entityId, id);
   }

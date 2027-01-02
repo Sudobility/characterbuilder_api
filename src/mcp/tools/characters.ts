@@ -1,6 +1,6 @@
 /** Tools for `routes/characters.ts`: saved characters and their images. */
 import { z } from 'zod';
-import { characterKindSchema } from '@sudobility/characterbuilder_types';
+import { characterHeightSchema, characterKindSchema } from '@sudobility/characterbuilder_types';
 import type { ToolSpec } from '@sudobility/mcp_service';
 import { cursorInput, entityTool } from './helpers';
 
@@ -17,6 +17,10 @@ export const specInput = z
       'Call describe_character_spec with the kind for the exact keys and allowed values. The route rejects unknown values with 400.'
   );
 
+const heightInput = characterHeightSchema.describe(
+  'Standing height without shoes for humans, sitting height for animals. Use whole cm or total inches in 0.25 increments.'
+);
+
 const kindInput = characterKindSchema
   .optional()
   .describe('What the character is: "human" (default) or an animal species.');
@@ -27,7 +31,7 @@ export const characterTools: ToolSpec[] = [
       name: 'list_characters',
       description:
         'List the workspace’s saved characters, most recently updated first. Returns { data: Character[], pagination: { hasNextPage, nextCursor, pageSize } }; ' +
-        'each Character has id, name, kind, role, notes, spec, previewImageId, createdAt, updatedAt. Requires workspace membership.',
+        'each Character has id, name, kind, role, notes, height, spec, previewImageId, createdAt, updatedAt. Requires workspace membership.',
       route: 'GET /api/v1/characters',
       input: { ...cursorInput },
     },
@@ -36,7 +40,7 @@ export const characterTools: ToolSpec[] = [
   entityTool({
     name: 'create_character',
     description:
-      'Save a new character in the workspace. Returns the created Character (id, name, kind, role, notes, spec, previewImageId, timestamps). ' +
+      'Save a new character in the workspace. Returns the created Character (id, name, kind, role, notes, height, spec, previewImageId, timestamps). ' +
       'Typical use: name a result you liked by passing that image’s `spec` and its id as `previewImageId`. Costs no credits.',
     route: 'POST /api/v1/characters',
     input: {
@@ -49,6 +53,8 @@ export const characterTools: ToolSpec[] = [
         .optional()
         .describe('The character’s role in the story or project, up to 200 characters.'),
       notes: z.string().trim().max(4000).optional().describe('Free-text notes, up to 4000 characters.'),
+      upright: z.boolean().optional().describe('Standing anthropomorphic animal. Changing posture requires a new height.'),
+      height: heightInput,
       spec: specInput,
       previewImageId: z
         .string()
@@ -59,7 +65,7 @@ export const characterTools: ToolSpec[] = [
   entityTool({
     name: 'get_character',
     description:
-      'Get one saved character by id. Returns the Character (id, name, kind, role, notes, spec, previewImageId, timestamps). ' +
+      'Get one saved character by id. Returns the Character (id, name, kind, role, notes, height, spec, previewImageId, timestamps). ' +
       '404 when it is not in this workspace.',
     route: 'GET /api/v1/characters/:id',
     input: { id: characterId },
@@ -82,6 +88,8 @@ export const characterTools: ToolSpec[] = [
         .describe('New name, or null to clear it.'),
       kind: kindInput,
       role: z.string().trim().max(200).nullable().optional().describe('New role, or null to clear it.'),
+      upright: z.boolean().optional().describe('Standing anthropomorphic animal. Changing posture requires a new height.'),
+      height: heightInput.optional().describe(heightInput.description!),
       notes: z.string().trim().max(4000).nullable().optional().describe('New notes, or null to clear them.'),
       spec: specInput,
       previewImageId: z

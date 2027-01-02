@@ -7,6 +7,8 @@
 import {
   ANIMAL_STYLE_KEYS,
   BODY_VIEWS,
+  formatHeight,
+  heightLabel,
   FACE_FEATURE_VALUES,
   HEAD_DIRECTIONS,
   SKIN_MARKS,
@@ -361,7 +363,7 @@ export async function generateSheet(
  */
 export function composeSheetPrompt(
   kind: SheetKind,
-  input: { traits?: HeadSheetTraits; body?: BodySpec; wardrobe?: WardrobeSpec }
+  input: { characterKind?: string; traits?: HeadSheetTraits; body?: BodySpec; wardrobe?: WardrobeSpec }
 ): string {
   if (kind === 'head-sheet') {
     const t = input.traits ?? {};
@@ -379,10 +381,13 @@ export function composeSheetPrompt(
   if (kind === 'body-sheet') {
     const b = input.body ?? {};
     const parts = [
-      `A full-body character sheet of the SAME person as the reference, shown from ${BODY_VIEWS.join(', ')}, standing in plain neutral underwear so the body shape is clear.`,
+      input.characterKind && input.characterKind !== 'human'
+        ? `A full-body character sheet of the SAME animal as the reference, sitting naturally, shown from ${BODY_VIEWS.join(', ')}.`
+        : `A full-body character sheet of the SAME person as the reference, shown from ${BODY_VIEWS.join(', ')}, standing in plain neutral underwear so the body shape is clear.`,
       'Keep the head and identity consistent with the reference; even studio lighting, plain background.',
     ];
-    if (b.heightCm) parts.push(`Height about ${b.heightCm} cm.`);
+    const height = b.height ?? (b.heightCm ? { unit: 'cm' as const, value: b.heightCm } : undefined);
+    if (height) parts.push(`${heightLabel(input.characterKind ?? 'human')}: ${formatHeight(height)}.`);
     if (b.weightKg) parts.push(`Weight about ${b.weightKg} kg.`);
     if (b.bodyShape && b.bodyShape !== 'auto') parts.push(`Body shape: ${b.bodyShape}.`);
     if (b.muscle && b.muscle !== 'auto')
@@ -610,7 +615,7 @@ export function assertCompleteAnimalSpec(
 }
 
 /** Low-level structured POST: returns `body.data.output ?? body.output` (unknown). */
-async function postStructured(name: string, payload: unknown): Promise<unknown> {
+export async function postStructured(name: string, payload: unknown): Promise<unknown> {
   const base = getEnv('SHAPESHYFT_ENDPOINT_URL');
   const key = getEnv('SHAPESHYFT_API_KEY');
   if (!base || !key || !shapeShyftConfigured()) {

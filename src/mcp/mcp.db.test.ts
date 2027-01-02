@@ -156,10 +156,22 @@ describe('MCP server (end to end)', () => {
     }[];
     const personal = entities.find((e) => e.entityType === 'personal')!;
     expect(personal).toBeTruthy();
+    const sample = await sharp({create:{width:24,height:24,channels:3,background:'red'}}).png().toBuffer();
+    const submitted = data(await tool('studio_action', {entityId:personal.id,action:{
+      op:'piece',generate:false,image:'data:image/png;base64,'+sample.toString('base64'),
+      piece:{name:'Test scarf',slot:'Neckwear',description:'Red scarf',tags:'warm'}
+    }}));
+    await vi.waitFor(async()=>{
+      const job=data(await tool('studio_job',{id:submitted.id,entityId:personal.id}));
+      expect(job.state).toBe('done');
+      const studio=data(await tool('list_studio',{entityId:personal.id}));
+      expect(studio.entries.some((e:{id:string})=>e.id===job.result)).toBe(true);
+    },{timeout:5000});
 
     const created = data(
       await tool('create_character', {
         name: 'MCP E2E',
+        height: { unit: 'in', value: 66.75 },
         spec: { sex: 'female' },
         entityId: personal.id,
       })
@@ -175,6 +187,9 @@ describe('MCP server (end to end)', () => {
         await tool('update_character', { id: created.id, role: 'lead' })
       );
       expect(updated.role).toBe('lead');
+      expect(updated.height).toEqual({ unit: 'in', value: 66.75 });
+      const missingHeight = await tool('create_character', { name: 'Missing height' });
+      expect((missingHeight as ToolResult).isError).toBe(true);
 
       const composed = data(await tool('compose_prompt', { characterId: created.id }));
       expect(typeof composed.prompt).toBe('string');

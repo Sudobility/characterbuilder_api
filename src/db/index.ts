@@ -150,6 +150,13 @@ export async function initDatabase(): Promise<void> {
   // Name-after-generation flow (forward-only): a character is created when the
   // user names one of their images, and "deleting" one clears the name, so the
   // column must allow NULL.
+  await sql`ALTER TABLE characters ADD COLUMN IF NOT EXISTS height JSONB`;
+  await sql`ALTER TABLE characters ADD COLUMN IF NOT EXISTS upright BOOLEAN NOT NULL DEFAULT false`;
+  await sql`CREATE TABLE IF NOT EXISTS studio_records (
+    entity_id UUID NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+    id TEXT NOT NULL, type TEXT NOT NULL, data JSONB NOT NULL, bytes BYTEA,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(entity_id,id))`;
+  await sql`CREATE INDEX IF NOT EXISTS studio_records_list ON studio_records(entity_id,type,created_at DESC)`;
   await sql`ALTER TABLE characters ALTER COLUMN name DROP NOT NULL`;
   // 1:M character → headshots: which character owns each generated image. A
   // variation run carries characterId (all its images belong to the character);

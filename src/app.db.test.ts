@@ -57,6 +57,88 @@ const call = async (req: Request) => {
 };
 
 describe('characterbuilder_api app (db)', () => {
+  it('runs the wardrobe through the authenticated studio including refunds and a height group',async()=>{
+ if(!ready)return
+ const {studioProvider}=await import('./services/studio')
+
+ const {grantDevCredits,getBalance}=await import('./services/credits')
+ const {personalEntityId}=await import('./services/entities')
+ const uid='dbt-studio-'+crypto.randomUUID()
+ const api=async(path:string,body?:unknown,who=uid)=>call(new Request('http://t/api/v1/'+path,{
+ method:body?'POST':'GET',headers:{authorization:'Bearer dev:'+who+':'+who+'@b.co','content-type':'application/json'},body:body?JSON.stringify(body):undefined}))
+ await api('me')
+ const entity=await personalEntityId(uid)
+ await grantDevCredits(entity,100)
+ const image=await sharp({create:{width:64,height:132,channels:3,background:'navy'}}).extend({top:12,bottom:12,left:12,right:12,background:'white'}).png().toBuffer()
+ const gen=await import('./services/generation')
+ const portrait=vi.spyOn(gen,'getImageBytes').mockResolvedValue({bytes:image,mimeType:'image/png'})
+ const render=vi.spyOn(studioProvider,'render').mockResolvedValue(image)
+ const analyze=vi.spyOn(studioProvider,'analyze').mockResolvedValue(['Swimwear','Necklace','Necklace'].map((slot,i)=>({slot,name:slot+i,description:'blue',tags:''})))
+ type Job=import('@sudobility/characterbuilder_types').StudioJob
+ type Data=import('@sudobility/characterbuilder_types').StudioData
+ const list=async()=>((await api('studio')).body?.data as Data).entries
+ const run=async(action:unknown,fail=false)=>{
+ const r=await api('studio',{action})
+ expect(r.status,JSON.stringify(r.body)).toBe(202)
+ let j=r.body?.data as Job
+ for(let i=0;i<300&&['pending','running'].includes(j.state);i++){
+ await new Promise(r=>setTimeout(r,25))
+ j=(await api('studio/jobs/'+j.id)).body?.data as Job
+ }
+ expect(j.state,j.error).toBe(fail?'failed':'done')
+ return j
+ }
+ try{
+ const analysis=(await run({op:'analyze',image:'data:image/png;base64,'+image.toString('base64')})).result
+ const imported=(await run({op:'import',analysis})).result
+ const entries=await list()
+ expect(entries.find(e=>e.id===imported)?.items).toHaveLength(2)
+ expect(entries.find(e=>e.kind==='set')?.items).toHaveLength(2)
+ const swim=entries.find(e=>e.piece?.slot==='Swimwear')!
+ const members:string[]=[],outfits:Record<string,string>={}
+ for(const [height,lift] of [[180,2],[175,10]] as const){
+ const c=(await api('characters',{name:'Actor '+height,height:{unit:'cm',value:height}})).body?.data as {id:string}
+ members.push(c.id)
+ const shoe=(await run({op:'piece',piece:{name:'Shoes',slot:'Shoes',tags:'',description:'',lift:{unit:'cm',value:lift}},generate:true})).result!
+ const outfit=(await run({op:'outfit',name:'Look '+height,items:[swim.id,shoe]})).result!
+ outfits[c.id]=outfit
+ const a={op:'sheet',character:c.id,outfit,portrait:'fixture'}
+ if(height===180){
+ const before=(await getBalance(entity)).balance
+ render.mockResolvedValueOnce(image).mockRejectedValueOnce(Error('temporary outage'))
+ const failed=await run(a,true)
+ expect(failed.spent).toBe(1)
+ expect((await getBalance(entity)).balance).toBe(before-1)
+ expect((await run({op:'retry',id:failed.id})).spent).toBe(7)
+ }else await run(a)
+ }
+ const closeup=(await run({op:'sheet',character:members[0],portrait:'fixture'})).result!
+ const changed=(await run({op:'sheet',character:members[0],replace:closeup,direction:'left'})).result!
+ const savedSheets=await list()
+ const oldViews=savedSheets.find(e=>e.id===closeup)!.views!
+ const newViews=savedSheets.find(e=>e.id===changed)!.views!
+ expect(Object.keys(oldViews).filter(d=>oldViews[d]!==newViews[d])).toEqual(['left'])
+ expect((await api('studio/images/'+oldViews.front)).status).toBe(404)
+ for(const method of ['standard','ai']){
+ const job=await run({op:'export',sheet:changed,width:4096,method})
+ expect(job.spent).toBe(method==='ai'?8:0)
+ const exported=(await list()).find(e=>e.id===job.result)!
+ const encoded=(await api('studio/images/'+exported.image)).body?.data as string
+ expect(await sharp(Buffer.from(encoded.split(',')[1]!,'base64')).metadata()).toMatchObject({width:4096,height:2048})
+ }
+ const group=(await run({op:'group',name:'Cast',members,configurations:[{name:'Look',outfits}]})).result
+ const result=await run({op:'lineup',group,configuration:'Look',width:4096,order:members.slice().reverse()})
+ const saved=(await list()).find(e=>e.id===result.result)!
+ expect(saved.members).toEqual(members.slice().reverse())
+ const url='studio/images/'+saved.image
+ expect((await api(url,undefined,uid+'-other')).status).toBe(404)
+ const png=Buffer.from(String((await api(url)).body?.data).split(',')[1]!,'base64')
+ expect((await sharp(png).metadata()).width).toBe(4096)
+ expect(render.mock.calls.some(([p])=>p.includes('Wear ONLY'))).toBe(true)
+ }finally{render.mockRestore();analyze.mockRestore();portrait.mockRestore()}
+ },60000)
+
+
   it.each(['request override', 'legacy FaceSpec', 'attributes only'] as const)(
     'passes the %s hairstyle and hair-color attribute through the worker',
     async (source) => {
@@ -199,13 +281,19 @@ describe('characterbuilder_api app (db)', () => {
         flags: { hair: false }, seed: 42 },
     };
     const created = await call(new Request('http://t/api/v1/characters', {
-      method: 'POST', headers, body: JSON.stringify({ name: '3D head test', spec }),
+      method: 'POST', headers, body: JSON.stringify({ height: { unit: 'cm', value: 170 }, name: '3D head test', spec }),
     }));
     expect(created.status).toBe(201);
     const { id } = created.body?.data as { id: string };
     const loaded = await call(new Request(`http://t/api/v1/characters/${id}`, { headers }));
     expect(loaded.status).toBe(200);
     expect((loaded.body?.data as { spec: unknown }).spec).toEqual(spec);
+    expect(loaded.body?.data).toMatchObject({ height: { unit: 'cm', value: 170 } });
+    const height = { unit: 'in', value: 67.25 };
+    const edited = await call(new Request(`http://t/api/v1/characters/${id}`, {
+      method: 'PATCH', headers, body: JSON.stringify({ height }),
+    }));
+    expect(edited.body?.data).toMatchObject({ height, spec });
   });
 
   it('rejects a schema-invalid /generate with 400', async () => {

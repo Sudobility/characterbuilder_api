@@ -1,6 +1,6 @@
 {
   "name": "characterbuilder_api",
-  "version": "0.1.37",
+  "version": "0.1.38",
   "description": "CharacterBuilder backend REST API: FaceSpec CRUD, prompt composition, image generation via shapeshyft, credits",
   "module": "src/index.ts",
   "type": "module",
@@ -18,11 +18,11 @@
   "dependencies": {
     "@hono/zod-validator": "~0.7.6",
     "@sudobility/auth_service": "^1.1.37",
-    "@sudobility/characterbuilder_types": "^0.1.25",
+    "@sudobility/characterbuilder_types": "^0.1.26",
     "@sudobility/consumables_service": "^0.1.25",
     "@sudobility/entity_service": "^1.0.57",
     "@sudobility/mcp_service": "^0.1.0",
-    "@sudobility/resources_service": "^0.1.6",
+    "@sudobility/resources_service": "^0.1.7",
     "@sudobility/types": "^1.11.3",
     "drizzle-orm": "~0.45.4",
     "firebase-admin": "~13.10.0",

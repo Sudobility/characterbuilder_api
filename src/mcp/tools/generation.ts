@@ -5,6 +5,7 @@ import {
   HAIR_FULLNESS,
   MUSCLE_LEVELS,
   characterDemographicsSchema,
+  characterHeightSchema,
   characterKindSchema,
   demographicsSchema,
   expressionSchema,
@@ -233,6 +234,7 @@ export const generationTools: ToolSpec[] = [
         .describe('head-sheet only: optional guidance.'),
       body: z
         .object({
+          height: characterHeightSchema.optional(),
           heightCm: z.number().int().min(80).max(260).optional().describe('Height in centimetres, 80-260.'),
           weightKg: z.number().int().min(20).max(400).optional().describe('Weight in kilograms, 20-400.'),
           bodyShape: z.enum(BODY_SHAPES).optional().describe('Overall body shape.'),

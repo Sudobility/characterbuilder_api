@@ -23,6 +23,8 @@ function toCharacter(r: Row): Character {
     kind,
     role: r.role,
     notes: r.notes,
+    upright: r.upright,
+    height: r.height,
     // The legacy hair-style normalization is human-only; animal specs pass through.
     spec:
       kind === 'human' ? normalizeLegacyHairStyle(r.spec as FaceSpec) : r.spec,
@@ -109,6 +111,8 @@ export async function createCharacter(
       name: req.name,
       kind: req.kind ?? 'human',
       role: req.role ?? null,
+      upright: req.kind !== 'human' && !!req.upright,
+      height: req.height,
       notes: req.notes ?? null,
       spec: req.spec ?? {},
       previewImageId: req.previewImageId ?? null,
@@ -221,10 +225,16 @@ export async function updateCharacter(
   id: string,
   req: UpdateCharacterRequest
 ): Promise<Character> {
-  await getCharacter(entityId, id); // 404 if not owned
+  const current = await getCharacter(entityId, id);
   const patch: Partial<Row> = { updatedAt: new Date() };
+  const kind = req.kind ?? current.kind;
+  const upright = kind !== 'human' && (req.upright ?? current.upright ?? false);
+  if (((current.kind === 'human' || !!current.upright) !== (kind === 'human' || upright)) && !req.height)
+    throw new HttpError(400, 'Enter a new measurement for this posture');
+  if(req.upright !== undefined || req.kind !== undefined) patch.upright = upright;
   if (req.name !== undefined) patch.name = req.name;
   if (req.kind !== undefined) patch.kind = req.kind;
+  if (req.height !== undefined) patch.height = req.height;
   if (req.role !== undefined) patch.role = req.role;
   if (req.notes !== undefined) patch.notes = req.notes;
   if (req.spec !== undefined) patch.spec = req.spec;

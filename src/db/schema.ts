@@ -21,6 +21,7 @@ import {
   createEntityMembersTablePublic,
 } from '@sudobility/entity_service';
 import type {
+  CharacterHeight,
   CharacterDemographics,
   CharacterKind,
   CharacterSpec,
@@ -80,6 +81,8 @@ export const characters = pgTable('characters', {
   kind: text('kind').$type<CharacterKind>().notNull().default('human'),
   role: text('role'),
   notes: text('notes'),
+  upright: boolean('upright').notNull().default(false),
+  height: jsonb('height').$type<CharacterHeight>(),
   spec: jsonb('spec').$type<CharacterSpec>().notNull().default({}),
   previewImageId: text('preview_image_id'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

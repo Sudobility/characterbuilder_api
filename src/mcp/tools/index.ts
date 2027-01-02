@@ -9,6 +9,7 @@ import { consumableTools } from './consumables';
 import { entityTools } from './entities';
 import { generationTools } from './generation';
 import { specDocTools } from './spec-docs';
+import { studioTools } from './studio';
 import { systemTools } from './system';
 
 export const allTools: ToolSpec[] = [
@@ -18,4 +19,5 @@ export const allTools: ToolSpec[] = [
   ...generationTools,
   ...consumableTools,
   ...systemTools,
+  ...studioTools,
 ];

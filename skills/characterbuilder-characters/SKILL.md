@@ -51,8 +51,11 @@ with its own complete spec.
 4. Poll `get_generation` with the returned id every few seconds until `status`
    is `succeeded` or `failed`. Show the user the images (`url`, or
    `download_image` when pixels are needed).
-5. When the user picks one, `create_character` with a `name`, that image's
-   `spec`, and its id as `previewImageId`.
+5. When the user picks one, `create_character` with a `name`, a required `height`,
+   that image's `kind` and `spec`, and its id as `previewImageId`. Ask for standing
+   height without shoes for humans or sitting height for animals if unknown.
+   Use whole centimetres (`{"unit":"cm","value":170}`) or total inches in
+   quarter-inch increments (`{"unit":"in","value":67.25}`).
 
 ### A character from a photo
 
@@ -125,3 +128,7 @@ that the tools act as that user.
 If the tools are missing, the server is not connected: ask the user to enable
 the CharacterBuilder plugin, or to add `{{MCP_URL}}` as an HTTP MCP server, and
 stop.
+
+## Costume and sheet studio
+
+Use list_studio for saved pieces, outfits, sheets and groups. Use studio_action with an action object and poll studio_job to completion. Use studio_image for thumbnails and combined PNGs. Before spending credits show the user the cost. For a reference or theme use analyze followed by import with the analysis ID. Split repeated categories into reusable sets automatically. Keep each optional slot empty unless requested. Resolve conflicts with the user, and use mannequin for incomplete outfits. Submit sheet with character only for a close-up or add outfit for a dressed turnaround. Use export for the combined image. Require a complete matching eight-view body sheet before lineup. Save named group configurations using character IDs as keys and outfit IDs as values. The group order can be overridden using the lineup order array.
